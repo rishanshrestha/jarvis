@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#050811">
+    <title>JARVIS OS - Mobile Neural Interface</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-chassis: #050811;
+            --bg-surface: #090e1a;
+            --bg-card: #0d1527;
+            --bg-glass: rgba(13, 21, 39, 0.85);
+            --accent-cyan: #00f0ff;
+            --accent-blue: #38bdf8;
+            --accent-dark-blue: #1e3a8a;
+            --accent-purple: #a855f7;
+            --accent-green: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-red: #ef4444;
+            --border-subtle: #1e293b;
+            --border-glow: rgba(0, 240, 255, 0.4);
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 8px);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #03050a;
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Mobile Device Screen Chassis Frame */
+        .mobile-chassis {
+            width: 100%;
+            height: 100%;
+            max-width: 520px;
+            background: radial-gradient(circle at 50% 10%, #0d172e 0%, var(--bg-chassis) 75%);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.9);
+        }
+
+        @media (min-width: 521px) {
+            .mobile-chassis {
+                height: 94vh;
+                border-radius: 36px;
+                border: 2px solid #1e293b;
+            }
+        }
+
+        /* ------------------ Top Mobile Status Bar ------------------ */
+        .mobile-status-bar {
+            height: calc(34px + var(--safe-top));
+            padding: var(--safe-top) 18px 0 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            font-weight: 700;
+            color: #f1f5f9;
+            z-index: 50;
+            background: transparent;
+        }
+
+        .status-left, .status-right {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .signal-badge {
+            color: var(--accent-blue);
+            font-size: 10px;
+            letter-spacing: 0.5px;
+        }
+
+        .battery-badge {
+            color: var(--accent-green);
+            font-size: 10px;
+        }
+
+        /* Dynamic Island */
+        .dynamic-island {
+            background-color: #000000;
+            border: 1px solid var(--border-subtle);
+            border-radius: 13px;
+            padding: 3px 12px;
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.8);
+            transition: all 0.3s;
+        }
+
+        .dynamic-island .led-dot {
+            font-size: 8px;
+            color: var(--accent-cyan);
+            text-shadow: 0 0 8px var(--accent-cyan);
+            transition: color 0.3s, text-shadow 0.3s;
+        }
+
+        .dynamic-island .island-text {
+            color: var(--accent-cyan);
+            font-size: 9px;
+            font-weight: 800;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+        }
+
+        .dynamic-island.muted .led-dot, .dynamic-island.muted .island-text { color: var(--accent-red); text-shadow: 0 0 8px var(--accent-red); }
+        .dynamic-island.thinking .led-dot, .dynamic-island.thinking .island-text { color: var(--accent-amber); text-shadow: 0 0 8px var(--accent-amber); }
+        .dynamic-island.speaking .led-dot, .dynamic-island.speaking .island-text { color: var(--accent-green); text-shadow: 0 0 8px var(--accent-green); }
+
+        /* ------------------ App Header Bar ------------------ */
+        .app-header {
+            height: 44px;
+            padding: 0 14px;
+            background-color: var(--bg-surface);
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            z-index: 40;
+        }
+
+        .brand-title {
+            color: var(--accent-blue);
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: 1.2px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .pill-btn {
+            background: #162438;
+            color: #38bdf8;
+            font-size: 11px;
+            font-weight: 700;
+            border: 1px solid #38bdf8;
+            border-radius: 8px;
+            padding: 4px 10px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            transition: all 0.2s;
+        }
+
+        .pill-btn:active {
+            transform: scale(0.96);
+        }
+
+        .desktop-btn {
+            background: #1e293b;
+            color: #94a3b8;
+            font-size: 11px;
+            font-weight: 600;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 4px 8px;
+            cursor: pointer;
+        }
+
+        .window-ctrl-btn {
+            background: transparent;
+            color: #94a3b8;
+            font-size: 13px;
+            border: none;
+            padding: 4px;
+            cursor: pointer;
+        }
+
+        /* Language Dropdown Menu */
+        .lang-modal {
+            display: none;
+            position: absolute;
+            top: 78px;
+            right: 14px;
+            background: #0b1120;
+            border: 1px solid #1e293b;
+            border-radius: 10px;
+            padding: 6px;
+            z-index: 100;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+            flex-direction: column;
+            gap: 4px;
+            min-width: 170px;
+        }
+
+        .lang-modal.show {
+            display: flex;
+        }
+
+        .lang-item {
+            padding: 8px 12px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #f1f5f9;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: background 0.15s;
+        }
+
+        .lang-item:hover, .lang-item.active {
+            background: #1e3a8a;
+            color: var(--accent-cyan);
+        }
+
+        /* ------------------ Viewport / Tab Views Container ------------------ */
+        .views-viewport {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+        }
+
+        .tab-view {
+            position: absolute;
+            inset: 0;
+            display: none;
+            flex-direction: column;
+            overflow-y: auto;
+            scroll-behavior: smooth;
+        }
+
+        .tab-view.active {
+            display: flex;
+        }
+
+        /* ------------------ TAB 1: HUD VIEW ------------------ */
+        #view-hud {
+            align-items: center;
+            padding: 16px 20px 24px 20px;
+            gap: 12px;
+            overflow-y: auto;
+        }
+
+        /* Top Status Pill */
+        .hud-status-pill {
+            background-color: #0d1527;
+            border: 1px solid var(--accent-cyan);
+            border-radius: 16px;
+            padding: 4px 18px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 0 14px rgba(0, 240, 255, 0.25);
+            transition: all 0.3s;
+        }
+
+        .hud-status-pill.muted { border-color: var(--accent-red); box-shadow: 0 0 14px rgba(239, 68, 68, 0.25); background-color: #201116; }
+        .hud-status-pill.thinking { border-color: var(--accent-amber); box-shadow: 0 0 14px rgba(245, 158, 11, 0.25); background-color: #261b0c; }
+        .hud-status-pill.speaking { border-color: var(--accent-green); box-shadow: 0 0 14px rgba(16, 185, 129, 0.25); background-color: #0c261b; }
+
+        .hud-status-dot {
+            font-size: 10px;
+            color: var(--accent-cyan);
+        }
+
+        .hud-status-text {
+            color: var(--accent-blue);
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+        }
+
+        /* Canvas Arc Reactor */
+        .reactor-stage {
+            position: relative;
+            width: 250px;
+            height: 250px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 4px 0;
+            cursor: pointer;
+        }
+
+        #reactor-canvas {
+            width: 250px;
+            height: 250px;
+        }
+
+        /* Mode Pill */
+        .mode-pill {
+            background-color: #0e1626;
+            color: #94a3b8;
+            font-size: 10px;
+            border: 1px solid #1e293b;
+            border-radius: 12px;
+            padding: 3px 12px;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+        }
+
+        /* Glowing Circular Microphone Control */
+        .mic-control-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            margin-top: 2px;
+        }
+
+        .glowing-mic-btn {
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 40% 40%, #1e3a8a 0%, #081124 100%);
+            border: 2px solid var(--accent-cyan);
+            box-shadow: 0 0 25px rgba(0, 240, 255, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.25s;
+        }
+
+        .glowing-mic-btn.muted {
+            background: radial-gradient(circle at 40% 40%, #2e1017 0%, #150609 100%);
+            border-color: var(--accent-red);
+            box-shadow: 0 0 25px rgba(239, 68, 68, 0.5);
+        }
+
+        .glowing-mic-btn:active {
+            transform: scale(0.92);
+        }
+
+        .mic-caption {
+            color: var(--accent-cyan);
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+        }
+
+        .mic-caption.muted {
+            color: var(--accent-red);
+        }
+
+        /* 2x2 Quick Action Cards */
+        .hud-actions-grid {
+            width: 100%;
+            max-width: 380px;
+            background-color: #0b1120;
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            padding: 8px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 4px;
+        }
+
+        .action-card-btn {
+            background: #111a2e;
+            color: #93c5fd;
+            font-size: 11px;
+            font-weight: 700;
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 10px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .action-card-btn:active {
+            background: #1d4ed8;
+            color: #ffffff;
+            border-color: #38bdf8;
+            transform: scale(0.97);
+        }
+
+        /* ------------------ TAB 2: CHAT VIEW ------------------ */
+        #view-chat {
+            padding: 10px 12px;
+            gap: 8px;
+        }
+
+        .chat-section-header {
+            background-color: #0d1527;
+            border: 1px solid #1e293b;
+            border-radius: 10px;
+            padding: 6px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .chat-header-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .mini-reactor-icon {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: 1.5px solid var(--accent-cyan);
+            box-shadow: 0 0 8px var(--accent-cyan);
+            animation: spin-mini 4s linear infinite;
+        }
+
+        @keyframes spin-mini {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .chat-stream-container {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding: 6px 2px;
+            scroll-behavior: smooth;
+        }
+
+        .chat-bubble {
+            max-width: 86%;
+            padding: 10px 14px;
+            border-radius: 14px;
+            font-size: 13px;
+            line-height: 1.45;
+            word-break: break-word;
+            user-select: text;
+        }
+
+        .chat-bubble.user {
+            align-self: flex-end;
+            background: linear-gradient(135deg, #1e3a8a 0%, #0284c7 100%);
+            color: #ffffff;
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            border-bottom-right-radius: 3px;
+        }
+
+        .chat-bubble.assistant {
+            align-self: flex-start;
+            background: linear-gradient(135deg, #0d1527 0%, #111a2e 100%);
+            color: #f1f5f9;
+            border-left: 3px solid var(--accent-cyan);
+            border-top: 1px solid #1e293b;
+            border-right: 1px solid #1e293b;
+            border-bottom: 1px solid #1e293b;
+            border-bottom-left-radius: 3px;
+        }
+
+        .bubble-meta {
+            font-size: 10px;
+            color: #64748b;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 700;
+        }
+
+        .chat-bubble.user .bubble-meta { color: #93c5fd; }
+        .chat-bubble.assistant .bubble-meta { color: var(--accent-cyan); }
+
+        /* Quick Chips Row */
+        .chips-row {
+            display: flex;
+            gap: 6px;
+            overflow-x: auto;
+            padding: 4px 0;
+            scrollbar-width: none;
+        }
+
+        .chips-row::-webkit-scrollbar { display: none; }
+
+        .chip-btn {
+            background: rgba(14, 22, 38, 0.9);
+            color: #38bdf8;
+            font-size: 11px;
+            font-weight: 600;
+            border: 1px solid #1e293b;
+            border-radius: 12px;
+            padding: 5px 12px;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .chip-btn:active {
+            background: #0284c7;
+            color: #ffffff;
+        }
+
+        /* Bottom Input Dock */
+        .chat-input-dock {
+            background-color: #0d1527;
+            border: 1px solid #1e293b;
+            border-radius: 14px;
+            padding: 4px 6px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .dock-mic-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: #1e293b;
+            border: 1px solid var(--accent-cyan);
+            color: var(--accent-cyan);
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .dock-input {
+            flex: 1;
+            height: 36px;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: #f1f5f9;
+            font-size: 13px;
+            font-family: inherit;
+        }
+
+        .dock-send-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #2563eb, #06b6d4);
+            border: none;
+            color: #ffffff;
+            font-size: 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* ------------------ TAB 3: TRENDS VIEW ------------------ */
+        #view-trends {
+            padding: 12px 14px;
+            gap: 12px;
+        }
+
+        .trends-header {
+            background-color: #0d1527;
+            border: 1px solid #1e293b;
+            border-radius: 10px;
+            padding: 8px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .trend-category-card {
+            background: #0d1527;
+            border: 1px solid #1e293b;
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .trend-card-title {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .trend-item-btn {
+            background: #111a2e;
+            border: 1px solid #1e293b;
+            border-radius: 6px;
+            padding: 8px 10px;
+            color: #cbd5e1;
+            font-size: 12px;
+            text-align: left;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .trend-item-btn:hover {
+            background: #1e3a8a;
+            color: var(--accent-cyan);
+            border-color: #38bdf8;
+        }
+
+        /* ------------------ TAB 4: TRAIN VIEW ------------------ */
+        #view-train {
+            padding: 12px 14px;
+            gap: 10px;
+        }
+
+        .train-header {
+            background-color: #0d1527;
+            border: 1px solid #1e293b;
+            border-top: 3px solid var(--accent-purple);
+            border-radius: 10px;
+            padding: 8px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .train-stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .stat-card {
+            background: #0d1527;
+            border: 1px solid #1e293b;
+            border-radius: 8px;
+            padding: 8px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .stat-card-title {
+            color: #64748b;
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .stat-card-value {
+            font-size: 16px;
+            font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .categories-panel {
+            background: #0d1527;
+            border: 1px solid #1e293b;
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .cat-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            color: #cbd5e1;
+        }
+
+        .activity-feed-panel {
+            background: #060911;
+            border: 1px solid #1e293b;
+            border-radius: 8px;
+            padding: 8px;
+            max-height: 120px;
+            overflow-y: auto;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            color: #94a3b8;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        /* ------------------ Bottom Navigation Dock ------------------ */
+        .bottom-nav-dock {
+            height: calc(64px + var(--safe-bottom));
+            padding: 6px 12px var(--safe-bottom) 12px;
+            background-color: var(--bg-surface);
+            border-top: 1px solid var(--border-subtle);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            z-index: 50;
+        }
+
+        .dock-tabs-container {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tab-btn {
+            flex: 1;
+            background-color: #0e1626;
+            color: #94a3b8;
+            font-size: 10px;
+            font-weight: 600;
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 5px 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .tab-btn.active {
+            background: linear-gradient(135deg, #1e3a8a 0%, #0284c7 100%);
+            color: #ffffff;
+            font-weight: 800;
+            border-color: #38bdf8;
+            box-shadow: 0 0 12px rgba(2, 132, 199, 0.4);
+        }
+
+        .tab-btn.train-active {
+            background: linear-gradient(135deg, #6d28d9 0%, #9333ea 100%);
+            color: #ffffff;
+            font-weight: 800;
+            border-color: #a855f7;
+            box-shadow: 0 0 12px rgba(168, 85, 247, 0.4);
+        }
+
+        .home-gesture-bar {
+            width: 110px;
+            height: 4px;
+            background-color: #475569;
+            border-radius: 2px;
+            margin-top: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="mobile-chassis">
+
+        <!-- 1. Top Smartphone Status Bar -->
+        <div class="mobile-status-bar">
+            <div class="status-left">
+                <span id="digital-clock">16:18</span>
+                <span class="signal-badge">5G 📶</span>
+            </div>
+
+            <!-- Dynamic Island -->
+            <div class="dynamic-island" id="dynamic-island" onclick="toggleMic()">
+                <span class="led-dot" id="island-led">●</span>
+                <span class="island-text" id="island-text">LISTENING</span>
+            </div>
+
+            <div class="status-right">
+                <span style="color: #38bdf8; font-size: 11px;">🛜</span>
+                <span class="battery-badge">100% 🔋</span>
+            </div>
+        </div>
+
+        <!-- 2. Application Header Bar -->
+        <div class="app-header">
+            <div class="brand-title">
+                <span>⚡</span> JARVIS OS
+            </div>
+
+            <div class="header-actions">
+                <!-- Language Selector -->
+                <button class="pill-btn" id="lang-menu-btn" onclick="toggleLangModal()">
+                    <span id="lang-code-display">🌐 EN</span>
+                </button>
+
+                <!-- Desktop Mode button -->
+                <button class="desktop-btn" onclick="alert('You are on Mobile Web Mode. Server is running on your PC.')">
+                    🖥️ Desktop
+                </button>
+
+                <button class="window-ctrl-btn">─</button>
+                <button class="window-ctrl-btn" onclick="location.reload()">✕</button>
+            </div>
+        </div>
+
+        <!-- Language Modal Popup -->
+        <div class="lang-modal" id="lang-modal">
+            <div class="lang-item" onclick="setLanguage('ne', '🇳🇵 NE')">🇳🇵 NEPALI (नेपाली)</div>
+            <div class="lang-item active" onclick="setLanguage('en', '🌐 EN')">🌐 ENGLISH (English)</div>
+            <div class="lang-item" onclick="setLanguage('hi', '🇮🇳 HI')">🇮🇳 HINDI (हिन्दी)</div>
+            <div class="lang-item" onclick="setLanguage('es', '🇪🇸 ES')">🇪🇸 SPANISH (Español)</div>
+            <div class="lang-item" onclick="setLanguage('fr', '🇫🇷 FR')">🇫🇷 FRENCH (Français)</div>
+            <div class="lang-item" onclick="setLanguage('de', '🇩🇪 DE')">🇩🇪 GERMAN (Deutsch)</div>
+            <div class="lang-item" onclick="setLanguage('ja', '🇯🇵 JA')">🇯🇵 JAPANESE (日本語)</div>
+            <div class="lang-item" onclick="setLanguage('auto', '⚡ AUTO')">⚡ AUTO (Smart Detect)</div>
+        </div>
+
+        <!-- 3. Dynamic Views Container -->
+        <div class="views-viewport">
+
+            <!-- TAB 1: HUD VIEW -->
+            <div class="tab-view active" id="view-hud">
+
+                <!-- Status Banner Pill -->
+                <div class="hud-status-pill" id="hud-status-pill">
+                    <span class="hud-status-dot" id="hud-status-dot">●</span>
+                    <span class="hud-status-text" id="hud-status-text">LISTENING...</span>
+                </div>
+
+                <!-- Scalable Vector Holographic Arc Reactor (Canvas) -->
+                <div class="reactor-stage" onclick="toggleMic()">
+                    <canvas id="reactor-canvas" width="250" height="250"></canvas>
+                </div>
+
+                <!-- Mode Indicator -->
+                <div class="mode-pill">⚡ Mode: Dynamic Vector HUD</div>
+
+                <!-- Glowing Microphone Sphere Button -->
+                <div class="mic-control-section">
+                    <button class="glowing-mic-btn" id="glowing-mic-btn" onclick="toggleMic()" title="Tap to Toggle Microphone">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#00f0ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                            <line x1="12" y1="19" x2="12" y2="23"></line>
+                            <line x1="8" y1="23" x2="16" y2="23"></line>
+                        </svg>
+                    </button>
+                    <div class="mic-caption" id="mic-caption">MIC ACTIVE // LISTENING</div>
+                </div>
+
+                <!-- 2x2 Grid of Quick Actions -->
+                <div class="hud-actions-grid">
+                    <button class="action-card-btn" onclick="switchTab(1)">
+                        <span>💬</span> AI Chat
+                    </button>
+                    <button class="action-card-btn" onclick="switchTab(2)">
+                        <span>🔥</span> Live Trends
+                    </button>
+                    <button class="action-card-btn" onclick="switchTab(3)">
+                        <span>🧠</span> AI Trainer
+                    </button>
+                    <button class="action-card-btn" onclick="sendQuickPrompt('नमस्ते, तिमी को हौ र के के गर्न सक्छौ?')">
+                        <span style="color: #10b981;">NP</span> नमस्ते जार्विस
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- TAB 2: CHAT VIEW -->
+            <div class="tab-view" id="view-chat">
+                <div class="chat-section-header">
+                    <div class="chat-header-info">
+                        <div class="mini-reactor-icon"></div>
+                        <div>
+                            <div style="font-size: 12px; font-weight: 800; color: #38bdf8;">Jarvis Intelligence Matrix</div>
+                            <div style="font-size: 9px; color: #94a3b8;">Neural Link Active • Online</div>
+                        </div>
+                    </div>
+                    <button class="pill-btn" style="background:#1e293b; color:#94a3b8; border-color:#334155; font-size:10px;" onclick="clearChat()">
+                        🗑 Clear
+                    </button>
+                </div>
+
+                <!-- Chat Messages Stream -->
+                <div class="chat-stream-container" id="chat-stream">
+                    <div class="chat-bubble assistant">
+                        <div class="bubble-meta">● JARVIS • 16:18</div>
+                        Welcome sir. Neural systems fully online. You can speak into your microphone or type any command below.
+                    </div>
+                </div>
+
+                <!-- Quick Suggestion Chips Row -->
+                <div class="chips-row">
+                    <button class="chip-btn" onclick="sendQuickPrompt('नमस्ते, तिमी को हौ र के के गर्न सक्छौ?')">🇳🇵 नमस्ते</button>
+                    <button class="chip-btn" onclick="sendQuickPrompt('आजको मौसमको ताजा जानकारी के छ?')">🇳🇵 आजको मौसम</button>
+                    <button class="chip-btn" onclick="sendQuickPrompt('गीत बजाउ Nepali modern song')">🇳🇵 गीत बजाउ</button>
+                    <button class="chip-btn" onclick="sendQuickPrompt('What are your AI capabilities?')">🌐 Capabilities</button>
+                    <button class="chip-btn" onclick="sendQuickPrompt('Generate image of futuristic neon cyber car')">🎨 Create Art</button>
+                </div>
+
+                <!-- Bottom Input Dock -->
+                <div class="chat-input-dock">
+                    <button class="dock-mic-btn" id="dock-mic-btn" onclick="toggleMic()">🎤</button>
+                    <input type="text" class="dock-input" id="dock-input" placeholder="Message Jarvis... (Enter to send)">
+                    <button class="dock-send-btn" onclick="handleSend()">🚀</button>
+                </div>
+            </div>
+
+            <!-- TAB 3: TRENDS VIEW -->
+            <div class="tab-view" id="view-trends">
+                <div class="trends-header">
+                    <div>
+                        <div style="font-size: 12px; font-weight: 800; color: #38bdf8; letter-spacing: 0.5px;">🔥 LIVE TRENDS & INTELLIGENCE</div>
+                        <div style="font-size: 9px; color: #94a3b8;">Multi-Agent Signals: HackerNews, AI Arxiv, Nepal News</div>
+                    </div>
+                    <button class="pill-btn" style="background: linear-gradient(135deg, #2563eb, #06b6d4); color:#fff; border:none;" onclick="scanTrends()">
+                        🔄 Scan
+                    </button>
+                </div>
+
+                <div class="trend-category-card">
+                    <div class="trend-card-title" style="color: #00f0ff;">🤖 AI & FRONTIER MODELS</div>
+                    <button class="trend-item-btn" onclick="sendQuickPrompt('What are the biggest AI trends and model breakthroughs today?')">
+                        🚀 Top AI Trends Today
+                    </button>
+                    <button class="trend-item-btn" onclick="sendQuickPrompt('Compare latest frontier LLMs like GPT-OSS 120B, Qwen 27B, and DeepSeek')">
+                        ⚡ Compare Frontier LLMs
+                    </button>
+                    <button class="trend-item-btn" onclick="sendQuickPrompt('Explain state of the art autonomous AI agent architectures')">
+                        🧠 Autonomous Agent Trends
+                    </button>
+                </div>
+
+                <div class="trend-category-card">
+                    <div class="trend-card-title" style="color: #a855f7;">🌍 LIVE TECH & SIGNALS</div>
+                    <button class="trend-item-btn" onclick="sendQuickPrompt('What are the top trending developer discussions on HackerNews right now?')">
+                        📰 HackerNews Top Tech Signals
+                    </button>
+                    <button class="trend-item-btn" onclick="sendQuickPrompt('What are the hottest open source AI GitHub repositories this week?')">
+                        💻 Trending Open-Source Repos
+                    </button>
+                </div>
+
+                <div class="trend-category-card">
+                    <div class="trend-card-title" style="color: #10b981;">🇳🇵 NEPAL REAL-TIME SIGNALS</div>
+                    <button class="trend-item-btn" onclick="sendQuickPrompt('नेपालको ताजा समाचार र महत्वपूर्ण खबर के के छन्?')">
+                        🇳🇵 नेपालको ताजा मुख्य समाचार
+                    </button>
+                </div>
+            </div>
+
+            <!-- TAB 4: TRAIN VIEW -->
+            <div class="tab-view" id="view-train">
+                <div class="train-header">
+                    <div>
+                        <div style="font-size: 12px; font-weight: 800; color: #a855f7; letter-spacing: 0.5px;">🧠 AI TRAINING LAB</div>
+                        <div style="font-size: 9px; color: #94a3b8;">Continuous Ingestion & Dynamic Fine-Tune Builder</div>
+                    </div>
+                    <button class="pill-btn" style="background: linear-gradient(135deg, #7c3aed, #a855f7); color:#fff; border:none;" onclick="forceTrainCycle()">
+                        ⚡ Force Cycle
+                    </button>
+                </div>
+
+                <div class="train-stats-grid">
+                    <div class="stat-card" style="border-left: 3px solid #00f0ff;">
+                        <span class="stat-card-title">🗄️ KB Items</span>
+                        <span class="stat-card-value" style="color: #00f0ff;" id="stat-kb">142</span>
+                    </div>
+                    <div class="stat-card" style="border-left: 3px solid #10b981;">
+                        <span class="stat-card-title">💬 Chats</span>
+                        <span class="stat-card-value" style="color: #10b981;" id="stat-convs">48</span>
+                    </div>
+                    <div class="stat-card" style="border-left: 3px solid #f59e0b;">
+                        <span class="stat-card-title">📝 FT Pairs</span>
+                        <span class="stat-card-value" style="color: #f59e0b;" id="stat-pairs">64</span>
+                    </div>
+                    <div class="stat-card" style="border-left: 3px solid #a855f7;">
+                        <span class="stat-card-title">📥 Ingested</span>
+                        <span class="stat-card-value" style="color: #a855f7;" id="stat-ingested">204</span>
+                    </div>
+                </div>
+
+                <div class="categories-panel">
+                    <div style="font-size: 11px; font-weight: 800; color: #38bdf8;">📚 KNOWLEDGE CATEGORIES</div>
+                    <div class="cat-row"><span><span style="color:#f97316;">●</span> HackerNews</span><span style="font-weight:bold;">42</span></div>
+                    <div class="cat-row"><span><span style="color:#38bdf8;">●</span> Wikipedia</span><span style="font-weight:bold;">38</span></div>
+                    <div class="cat-row"><span><span style="color:#a855f7;">●</span> AI & Tech</span><span style="font-weight:bold;">56</span></div>
+                    <div class="cat-row"><span><span style="color:#10b981;">●</span> Conversations</span><span style="font-weight:bold;">48</span></div>
+                </div>
+
+                <div class="categories-panel">
+                    <div style="font-size: 11px; font-weight: 800; color: #a855f7;">📡 LIVE PIPELINE ACTIVITY</div>
+                    <div class="activity-feed-panel" id="train-activity-feed">
+                        <div>[16:15:20] ⚙️ Status: COLLECTOR IDLE</div>
+                        <div>[16:16:04] 📥 +6 new intelligence items stored from HackerNews</div>
+                        <div>[16:17:12] 📝 Auto-recorded fine-tuning pair for Jarvis Brain</div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 4. Bottom Mobile Navigation Dock -->
+        <div class="bottom-nav-dock">
+            <div class="dock-tabs-container">
+                <button class="tab-btn active" id="tab-btn-0" onclick="switchTab(0)">
+                    <span style="font-size: 14px;">⌂</span>
+                    <span>HUD</span>
+                </button>
+                <button class="tab-btn" id="tab-btn-1" onclick="switchTab(1)">
+                    <span style="font-size: 14px;">💬</span>
+                    <span>Chat</span>
+                </button>
+                <button class="tab-btn" id="tab-btn-2" onclick="switchTab(2)">
+                    <span style="font-size: 14px;">🔥</span>
+                    <span>Trends</span>
+                </button>
+                <button class="tab-btn" id="tab-btn-3" onclick="switchTab(3)">
+                    <span style="font-size: 14px;">🧠</span>
+                    <span>Train</span>
+                </button>
+            </div>
+            <div class="home-gesture-bar"></div>
+        </div>
+
+    </div>
+
+    <!-- Hidden Edge-TTS Audio Player -->
+    <audio id="tts-audio" style="display: none;"></audio>
+
+    <script>
+        // State variables
+        let activeTab = 0;
+        let selectedLang = 'en';
+        let isMicActive = true;
+        let assistantState = 'listening'; // 'idle', 'listening', 'thinking', 'speaking', 'muted'
+        let recognition = null;
+        const ttsAudio = document.getElementById('tts-audio');
+
+        // Clock Update
+        function updateClock() {
+            const now = new Date();
+            const hrs = String(now.getHours()).padStart(2, '0');
+            const mins = String(now.getMinutes()).padStart(2, '0');
+            document.getElementById('digital-clock').textContent = `${hrs}:${mins}`;
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // Language Dropdown Modal
+        function toggleLangModal() {
+            const modal = document.getElementById('lang-modal');
+            modal.classList.toggle('show');
+        }
+
+        function setLanguage(code, label) {
+            selectedLang = code;
+            document.getElementById('lang-code-display').textContent = label;
+            document.getElementById('lang-modal').classList.remove('show');
+            if (recognition) {
+                try {
+                    recognition.lang = (code === 'ne') ? 'ne-NP' : (code === 'hi' ? 'hi-IN' : 'en-US');
+                } catch(e) {}
+            }
+        }
+
+        // Tab Switching
+        function switchTab(index) {
+            activeTab = index;
+            document.querySelectorAll('.tab-view').forEach((view, i) => {
+                view.classList.toggle('active', i === index);
+            });
+            document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+                btn.className = 'tab-btn';
+                if (i === index) {
+                    if (index === 3) btn.classList.add('train-active');
+                    else btn.classList.add('active');
+                }
+            });
+        }
+
+        // State & Status UI Management
+        function setState(state) {
+            assistantState = state;
+            const island = document.getElementById('dynamic-island');
+            const islandText = document.getElementById('island-text');
+            const hudPill = document.getElementById('hud-status-pill');
+            const hudText = document.getElementById('hud-status-text');
+            const micBtn = document.getElementById('glowing-mic-btn');
+            const micCaption = document.getElementById('mic-caption');
+
+            island.className = 'dynamic-island ' + state;
+            hudPill.className = 'hud-status-pill ' + state;
+
+            if (state === 'muted') {
+                islandText.textContent = 'MUTED';
+                hudText.textContent = 'MIC MUTED';
+                micBtn.classList.add('muted');
+                micCaption.textContent = 'MIC MUTED // CLICK TO ACTIVATE';
+                micCaption.classList.add('muted');
+            } else if (state === 'listening') {
+                islandText.textContent = 'LISTENING';
+                hudText.textContent = 'LISTENING...';
+                micBtn.classList.remove('muted');
+                micCaption.textContent = 'MIC ACTIVE // LISTENING';
+                micCaption.classList.remove('muted');
+            } else if (state === 'thinking') {
+                islandText.textContent = 'THINKING';
+                hudText.textContent = 'THINKING...';
+            } else if (state === 'speaking') {
+                islandText.textContent = 'SPEAKING';
+                hudText.textContent = 'SPEAKING...';
+            } else {
+                islandText.textContent = 'JARVIS OS';
+                hudText.textContent = 'JARVIS ONLINE';
+            }
+        }
+
+        // Microphone Toggle
+        function toggleMic() {
+            isMicActive = !isMicActive;
+            if (isMicActive) {
+                setState('listening');
+                startSpeechRecognition();
+            } else {
+                setState('muted');
+                stopSpeechRecognition();
+            }
+        }
+
+        // Speech Recognition (Web Speech API for Mobile Browser)
+        function initSpeechRecognition() {
+            const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRec) {
+                console.warn("Web Speech API not supported on this browser.");
+                return;
+            }
+            recognition = new SpeechRec();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+
+            recognition.onstart = function() {
+                if (isMicActive) setState('listening');
+            };
+
+            recognition.onresult = function(event) {
+                const text = event.results[0][0].transcript;
+                if (text && text.trim()) {
+                    sendQuery(text);
+                }
+            };
+
+            recognition.onerror = function(e) {
+                console.log("Speech recognition error:", e.error);
+                if (isMicActive) {
+                    setTimeout(() => {
+                        try { recognition.start(); } catch(err) {}
+                    }, 1000);
+                }
+            };
+
+            recognition.onend = function() {
+                if (isMicActive && assistantState === 'listening') {
+                    try { recognition.start(); } catch(err) {}
+                }
+            };
+        }
+
+        function startSpeechRecognition() {
+            if (!recognition) initSpeechRecognition();
+            if (recognition) {
+                try {
+                    recognition.lang = (selectedLang === 'ne') ? 'ne-NP' : 'en-US';
+                    recognition.start();
+                } catch(e) {}
+            }
+        }
+
+        function stopSpeechRecognition() {
+            if (recognition) {
+                try { recognition.stop(); } catch(e) {}
+            }
+        }
+
+        // Send Query to Backend
+        async function sendQuery(text) {
+            if (!text || !text.trim()) return;
+            addMessageCard('You', text, true);
+            setState('thinking');
+
+            try {
+                const response = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: text, lang: selectedLang })
+                });
+
+                const data = await response.json();
+                if (data.reply) {
+                    addMessageCard('Jarvis', data.reply, false);
+                    setState('speaking');
+                    playSpeech(data.reply);
+                } else {
+                    addMessageCard('Jarvis', 'I could not process the request.', false);
+                    setState(isMicActive ? 'listening' : 'idle');
+                }
+            } catch(e) {
+                console.error(e);
+                addMessageCard('Jarvis', 'Error connecting to Jarvis server.', false);
+                setState(isMicActive ? 'listening' : 'idle');
+            }
+        }
+
+        function handleSend() {
+            const input = document.getElementById('dock-input');
+            const text = input.value.trim();
+            if (text) {
+                sendQuery(text);
+                input.value = '';
+            }
+        }
+
+        document.getElementById('dock-input').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') handleSend();
+        });
+
+        function sendQuickPrompt(prompt) {
+            switchTab(1); // switch to chat
+            sendQuery(prompt);
+        }
+
+        // Chat Message Display
+        function addMessageCard(sender, text, isUser) {
+            const stream = document.getElementById('chat-stream');
+            const now = new Date();
+            const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+            const bubble = document.createElement('div');
+            bubble.className = `chat-bubble ${isUser ? 'user' : 'assistant'}`;
+
+            const meta = document.createElement('div');
+            meta.className = 'bubble-meta';
+            meta.textContent = `● ${sender.toUpperCase()} • ${timeStr}`;
+
+            const content = document.createElement('div');
+            content.textContent = text;
+
+            bubble.appendChild(meta);
+            bubble.appendChild(content);
+            stream.appendChild(bubble);
+            stream.scrollTop = stream.scrollHeight;
+        }
+
+        function clearChat() {
+            const stream = document.getElementById('chat-stream');
+            stream.innerHTML = '';
+            addMessageCard('Jarvis', 'Chat cleared. How can I assist you now, sir?', false);
+        }
+
+        // Audio Speech Playback via Edge-TTS
+        function playSpeech(text) {
+            if (!text) {
+                setState(isMicActive ? 'listening' : 'idle');
+                return;
+            }
+            const cleanText = text.substring(0, 400);
+            const url = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${selectedLang}`;
+            ttsAudio.src = url;
+            ttsAudio.play().catch(() => {
+                // Fallback to client browser synthesis if audio playback restricted
+                if ('speechSynthesis' in window) {
+                    const utter = new SpeechSynthesisUtterance(cleanText);
+                    utter.lang = (selectedLang === 'ne') ? 'ne-NP' : 'en-US';
+                    utter.onend = () => setState(isMicActive ? 'listening' : 'idle');
+                    window.speechSynthesis.speak(utter);
+                } else {
+                    setState(isMicActive ? 'listening' : 'idle');
+                }
+            });
+
+            ttsAudio.onended = function() {
+                setState(isMicActive ? 'listening' : 'idle');
+            };
+        }
+
+        function scanTrends() {
+            switchTab(1);
+            sendQuery("Scan live trending tech, AI frontiers, and global news right now.");
+        }
+
+        async function forceTrainCycle() {
+            const feed = document.getElementById('train-activity-feed');
+            const now = new Date().toTimeString().split(' ')[0];
+            const entry = document.createElement('div');
+            entry.style.color = '#a855f7';
+            entry.textContent = `[${now}] ⚡ Force Cycle triggered manually`;
+            feed.appendChild(entry);
+            feed.scrollTop = feed.scrollHeight;
+
+            try {
+                await fetch('/api/train/cycle', { method: 'POST' });
+            } catch(e) {}
+        }
+
+        // -------------------------------------------------------------
+        // HOLOGRAPHIC VECTOR ARC REACTOR CANVAS RENDERING (60 FPS)
+        // -------------------------------------------------------------
+        const canvas = document.getElementById('reactor-canvas');
+        const ctx = canvas.getContext('2d');
+
+        let angle = 0;
+        let angle2 = 0;
+        let pulse = 0;
+        let pulseDir = 1;
+        let tickCounter = 0;
+        const numBars = 36;
+        let waveformHeights = new Array(numBars).fill(2);
+
+        function drawArcReactor() {
+            tickCounter++;
+            const w = canvas.width;
+            const h = canvas.height;
+            const cx = w / 2;
+            const cy = h / 2;
+            const scale = w / 340;
+
+            // Speed & Color modulation by State
+            let cPrimary = '#00f0ff';
+            let cSecondary = '#2563eb';
+            let speed1 = 1.0;
+            let speed2 = -1.2;
+            let pulseSpeed = 0.035;
+
+            if (assistantState === 'muted') {
+                cPrimary = '#ef4444';
+                cSecondary = '#f97316';
+                speed1 = 0.4; speed2 = -0.5; pulseSpeed = 0.02;
+            } else if (assistantState === 'thinking') {
+                cPrimary = '#f59e0b';
+                cSecondary = '#00f0ff';
+                speed1 = 3.2; speed2 = -4.0; pulseSpeed = 0.08;
+            } else if (assistantState === 'speaking') {
+                cPrimary = '#10b981';
+                cSecondary = '#00e5ff';
+                speed1 = 2.0; speed2 = -2.5; pulseSpeed = 0.07;
+            } else if (assistantState === 'listening') {
+                cPrimary = '#00f0ff';
+                cSecondary = '#3b82f6';
+                speed1 = 1.8; speed2 = -2.2; pulseSpeed = 0.06;
+            }
+
+            angle = (angle + speed1) % 360;
+            angle2 = (angle2 + speed2) % 360;
+
+            pulse += pulseSpeed * pulseDir;
+            if (pulse >= 1.0) { pulse = 1.0; pulseDir = -1; }
+            else if (pulse <= 0.0) { pulse = 0.0; pulseDir = 1; }
+
+            // Audio Equalizer bars simulation
+            const t = tickCounter * 0.1;
+            for (let i = 0; i < numBars; i++) {
+                let val = 2;
+                if (assistantState === 'listening') val = (Math.sin(t * 2.5 + i * 0.6) * 0.5 + 0.5) * 16 + 2;
+                else if (assistantState === 'speaking') val = (Math.sin(t * 3.0 + i * 0.8) * 0.5 + 0.5) * 20 + 2;
+                else if (assistantState === 'thinking') val = (Math.sin(t * 1.5 + i * 1.2) * 0.5 + 0.5) * 10 + 2;
+                waveformHeights[i] = val;
+            }
+
+            ctx.clearRect(0, 0, w, h);
+
+            // 1. Holographic Outer Glow Aura
+            const auraR = (145 + 15 * pulse) * scale;
+            const glowGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, auraR);
+            glowGrad.addColorStop(0, cPrimary + '33');
+            glowGrad.addColorStop(0.8, cPrimary + '05');
+            glowGrad.addColorStop(1, 'transparent');
+            ctx.fillStyle = glowGrad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 2. Corner Target Reticle Brackets
+            const cornerR = 158 * scale;
+            const bLen = 14 * scale;
+            ctx.strokeStyle = cPrimary + '44';
+            ctx.lineWidth = 1.5;
+            [45, 135, 225, 315].forEach(deg => {
+                const rad = deg * Math.PI / 180;
+                const bx = cx + cornerR * Math.cos(rad);
+                const by = cy + cornerR * Math.sin(rad);
+                ctx.beginPath();
+                ctx.moveTo(bx - bLen, by); ctx.lineTo(bx + bLen, by);
+                ctx.moveTo(bx, by - bLen); ctx.lineTo(bx, by + bLen);
+                ctx.stroke();
+            });
+
+            // 3. Segmented Rotating Outer HUD Ring (Clockwise)
+            const outerR = 135 * scale;
+            ctx.strokeStyle = cPrimary + 'cc';
+            ctx.lineWidth = 2.5 * scale;
+            const numSegs = 6;
+            const segSpan = (42 * Math.PI) / 180;
+            for (let s = 0; s < numSegs; s++) {
+                const start = ((s * (360 / numSegs) + angle) * Math.PI) / 180;
+                ctx.beginPath();
+                ctx.arc(cx, cy, outerR, start, start + segSpan);
+                ctx.stroke();
+            }
+
+            // 4. Tech Graduation Ticks
+            const tickR1 = 120 * scale;
+            const tickR2Short = 126 * scale;
+            const tickR2Long = 130 * scale;
+            ctx.strokeStyle = cSecondary + 'aa';
+            ctx.lineWidth = 1.2 * scale;
+            for (let i = 0; i < 36; i++) {
+                const rad = ((i * 10 + angle * 0.4) * Math.PI) / 180;
+                const r2 = (i % 3 === 0) ? tickR2Long : tickR2Short;
+                ctx.beginPath();
+                ctx.moveTo(cx + tickR1 * Math.cos(rad), cy + tickR1 * Math.sin(rad));
+                ctx.lineTo(cx + r2 * Math.cos(rad), cy + r2 * Math.sin(rad));
+                ctx.stroke();
+            }
+
+            // 5. Middle Counter-Rotating Dashed Ring
+            const midR = 105 * scale;
+            ctx.strokeStyle = cSecondary + 'bb';
+            ctx.lineWidth = 2.0 * scale;
+            const dashSpan = (16 * Math.PI) / 180;
+            for (let s = 0; s < 12; s++) {
+                const start = ((s * 30 + angle2) * Math.PI) / 180;
+                ctx.beginPath();
+                ctx.arc(cx, cy, midR, start, start + dashSpan);
+                ctx.stroke();
+            }
+
+            // 6. Radial Equalizer Audio Pins
+            const waveBaseR = 75 * scale;
+            for (let i = 0; i < numBars; i++) {
+                const rad = ((i * (360 / numBars) + angle * 0.2) * Math.PI) / 180;
+                const hBar = waveformHeights[i] * scale;
+                ctx.strokeStyle = cPrimary;
+                ctx.lineWidth = 2.0 * scale;
+                ctx.beginPath();
+                ctx.moveTo(cx + waveBaseR * Math.cos(rad), cy + waveBaseR * Math.sin(rad));
+                ctx.lineTo(cx + (waveBaseR + hBar) * Math.cos(rad), cy + (waveBaseR + hBar) * Math.sin(rad));
+                ctx.stroke();
+            }
+
+            // 7. Pulsing Energy Core
+            const coreR = (48 + 8 * pulse) * scale;
+            const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR);
+            coreGrad.addColorStop(0, '#ffffff');
+            coreGrad.addColorStop(0.3, cPrimary);
+            coreGrad.addColorStop(0.7, cSecondary);
+            coreGrad.addColorStop(1, 'rgba(0,10,30,0.1)');
+            ctx.fillStyle = coreGrad;
+            ctx.strokeStyle = cPrimary;
+            ctx.lineWidth = 1.5 * scale;
+            ctx.beginPath();
+            ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // 8. Rotating Triangular Emblem
+            const emblemR = 26 * scale;
+            const emblemAngle = (angle * 1.5 * Math.PI) / 180;
+            ctx.fillStyle = 'rgba(11, 15, 25, 0.7)';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.0 * scale;
+            ctx.beginPath();
+            for (let v = 0; v < 3; v++) {
+                const vRad = emblemAngle + v * (Math.PI * 2 / 3);
+                const px = cx + emblemR * Math.cos(vRad);
+                const py = cy + emblemR * Math.sin(vRad);
+                if (v === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Center Spark
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 6 * scale, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 9. Orbiting Quantum Nodes
+            const orbitR = 92 * scale;
+            for (let n = 0; n < 3; n++) {
+                const nRad = ((angle * 2.2 + n * 120) * Math.PI) / 180;
+                const nx = cx + orbitR * Math.cos(nRad);
+                const ny = cy + orbitR * Math.sin(nRad);
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(nx, ny, 3.5 * scale, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = cPrimary;
+                ctx.lineWidth = 1.5 * scale;
+                ctx.beginPath();
+                ctx.arc(nx, ny, 6.5 * scale, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            requestAnimationFrame(drawArcReactor);
+        }
+
+        // Start Arc Reactor Canvas Loop
+        requestAnimationFrame(drawArcReactor);
+
+        // Initialize Speech on first interaction
+        document.body.addEventListener('click', () => {
+            if (!recognition) initSpeechRecognition();
+        }, { once: true });
+    </script>
+</body>
+</html>
