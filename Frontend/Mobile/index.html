@@ -1201,19 +1201,46 @@
         }
 
         // Send Query to Backend
+        function getApiToken() {
+            let token = sessionStorage.getItem('ultronApiToken');
+            if (!token) {
+                token = window.prompt('Enter your ULTRON API token');
+                if (token) {
+                    token = token.trim();
+                    sessionStorage.setItem('ultronApiToken', token);
+                }
+            }
+            return token || '';
+        }
+
         async function sendQuery(text) {
             if (!text || !text.trim()) return;
             addMessageCard('You', text, true);
             setState('thinking');
 
             try {
+                const token = getApiToken();
+                if (!token) {
+                    addMessageCard('Jarvis', 'An API token is required to connect.', false);
+                    setState(isMicActive ? 'listening' : 'idle');
+                    return;
+                }
                 const response = await fetch('/api/chat', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
                     body: JSON.stringify({ query: text, lang: selectedLang })
                 });
 
                 const data = await response.json();
+                if (response.status === 401) {
+                    sessionStorage.removeItem('ultronApiToken');
+                    addMessageCard('Jarvis', 'Authentication failed. Please try again with the correct token.', false);
+                    setState(isMicActive ? 'listening' : 'idle');
+                    return;
+                }
                 if (data.reply) {
                     addMessageCard('Jarvis', data.reply, false);
                     setState('speaking');
@@ -1276,15 +1303,30 @@
         }
 
         // Audio Speech Playback via Edge-TTS
-        function playSpeech(text) {
+        async function playSpeech(text) {
             if (!text) {
                 setState(isMicActive ? 'listening' : 'idle');
                 return;
             }
             const cleanText = text.substring(0, 400);
             const url = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${selectedLang}`;
-            ttsAudio.src = url;
-            ttsAudio.play().catch(() => {
+            let audioUrl = '';
+            try {
+                const token = getApiToken();
+                if (!token) throw new Error('Missing API token');
+                const response = await fetch(url, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!response.ok) throw new Error(`TTS request failed: ${response.status}`);
+                audioUrl = URL.createObjectURL(await response.blob());
+                ttsAudio.src = audioUrl;
+                ttsAudio.onended = function() {
+                    URL.revokeObjectURL(audioUrl);
+                    setState(isMicActive ? 'listening' : 'idle');
+                };
+                await ttsAudio.play();
+            } catch(e) {
+                if (audioUrl) URL.revokeObjectURL(audioUrl);
                 // Fallback to client browser synthesis if audio playback restricted
                 if ('speechSynthesis' in window) {
                     const utter = new SpeechSynthesisUtterance(cleanText);
@@ -1294,11 +1336,7 @@
                 } else {
                     setState(isMicActive ? 'listening' : 'idle');
                 }
-            });
-
-            ttsAudio.onended = function() {
-                setState(isMicActive ? 'listening' : 'idle');
-            };
+            }
         }
 
         function scanTrends() {
@@ -1316,7 +1354,12 @@
             feed.scrollTop = feed.scrollHeight;
 
             try {
-                await fetch('/api/train/cycle', { method: 'POST' });
+                const token = getApiToken();
+                if (!token) return;
+                await fetch('/api/train/cycle', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
             } catch(e) {}
         }
 

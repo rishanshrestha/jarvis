@@ -3,7 +3,7 @@ import os
 import sys
 from json import load, dump
 from dotenv import dotenv_values
-from groq import Groq
+from Backend.AIProvider import AIProviderError, GROQ_MODEL, generate_text
 import requests
 from bs4 import BeautifulSoup
 import wikipedia
@@ -23,14 +23,7 @@ ENV_PATH = os.path.join(BASE_DIR, ".env")
 env_vars = dotenv_values(ENV_PATH)
 Username = env_vars.get("Username", "User")
 Assistantname = env_vars.get("Assistantname", "Assistant")
-GroqAPIkey = env_vars.get("GroqAPIkey")
-
-if not GroqAPIkey:
-    raise ValueError("Missing Groq API key in .env")
-
-# Initialize Groq client
-client = Groq(api_key=GroqAPIkey)
-GROQ_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+GROQ_MODELS = [GROQ_MODEL]
 
 # -------------------------------
 # Chat log setup
@@ -133,30 +126,17 @@ def RealtimeSearchEngine(prompt):
             {"role": "system", "content": search_context},
         ]
 
-        completion = None
-        for model_name in GROQ_MODELS:
-            try:
-                completion = client.chat.completions.create(
-                    model=model_name,
-                    messages=sys_msgs + messages[-6:],
-                    max_tokens=512,
-                    temperature=0.7,
-                    top_p=1,
-                    stream=True,
-                )
-                break
-            except Exception:
-                continue
+        try:
+            ai_response = generate_text(
+                sys_msgs + messages[-6:],
+                max_tokens=512,
+                temperature=0.7,
+                top_p=1,
+            )
+        except AIProviderError as error:
+            return f"I could not reach the AI providers. {error}"
 
-        if completion is None:
-            return "I was unable to search for real-time information right now. Please try again."
-
-        Answer = ""
-        for chunk in completion:
-            delta = chunk.choices[0].delta
-            if delta and delta.content:
-                Answer += delta.content
-
+        Answer = ai_response.text
         Answer = Answer.replace("</s>", "").replace("</s", "")
         Answer = AnswerModifier(Answer)
 

@@ -7,7 +7,25 @@ import uuid
 import pygame
 import pyttsx3
 from dotenv import dotenv_values
+import sys
 import edge_tts
+
+# Fix Windows asyncio Event loop is closed RuntimeError on pipe transport destructor
+if sys.platform == "win32":
+    try:
+        from asyncio.proactor_events import _ProactorBasePipeTransport
+        _orig_del = _ProactorBasePipeTransport.__del__
+        def _safe_proactor_del(self, *args, **kwargs):
+            try:
+                _orig_del(self, *args, **kwargs)
+            except RuntimeError as e:
+                if "Event loop is closed" not in str(e):
+                    raise
+            except Exception:
+                pass
+        _ProactorBasePipeTransport.__del__ = _safe_proactor_del
+    except Exception:
+        pass
 
 # Base paths
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

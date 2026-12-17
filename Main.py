@@ -7,10 +7,26 @@ from dotenv import dotenv_values
 from PyQt5.QtWidgets import QApplication
 from PyQt5.QtCore import QThread, pyqtSignal
 
-# Configure stdout encoding on Windows
+# Configure stdout encoding on Windows & fix asyncio pipe transport destructor
 if sys.platform == "win32":
     try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        reconfigure = getattr(sys.stdout, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+    try:
+        from asyncio.proactor_events import _ProactorBasePipeTransport
+        _orig_del = _ProactorBasePipeTransport.__del__
+        def _safe_proactor_del(self, *args, **kwargs):
+            try:
+                _orig_del(self, *args, **kwargs)
+            except RuntimeError as e:
+                if "Event loop is closed" not in str(e):
+                    raise
+            except Exception:
+                pass
+        _ProactorBasePipeTransport.__del__ = _safe_proactor_del
     except Exception:
         pass
 
@@ -117,6 +133,21 @@ def ReadChatLogJson():
         pass
     return []
 
+def RecordChatTurn(query: str, response: str):
+    if os.path.exists(CHAT_LOG_FILE):
+        with open(CHAT_LOG_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    else:
+        data = []
+    if not isinstance(data, list):
+        raise ValueError("Chat history must contain a JSON list.")
+    data.extend([
+        {"role": "user", "content": query},
+        {"role": "assistant", "content": response},
+    ])
+    with open(CHAT_LOG_FILE, "w", encoding="utf-8") as f:
+        json.dump(data[-80:], f, indent=4, ensure_ascii=False)
+
 def ChatLogIntegration():
     data = ReadChatLogJson()
     formatted = ""
@@ -216,9 +247,32 @@ class AssistantWorker(QThread):
 
                 # Autonomous Specialized AI Agent Check (Trends / Coder)
                 agent_route = orchestrator.determine_route(Query)
-                if agent_route == "trends":
+                if agent_route == "nepal_news":
+                    SetAssistantStatus("Researching Nepal...")
+                    agent_res = orchestrator.nepal_agent.get_nepal_news(Query)
+                    RecordChatTurn(Query, agent_res.output)
+                    full_resp = f"[{agent_res.agent_name} // {agent_res.model_used}]\n\n{agent_res.output}"
+                    ShowTextToScreen(f"{Assistantname} : {full_resp}")
+                    SetAssistantStatus("Answering...")
+                    TextToSpeech(agent_res.output)
+                    SetAssistantStatus("Available...")
+                    continue
+
+                elif agent_route == "forecast":
+                    SetAssistantStatus("Forecasting...")
+                    agent_res = orchestrator.forecast_agent.generate_forecast(Query)
+                    RecordChatTurn(Query, agent_res.output)
+                    full_resp = f"[{agent_res.agent_name} // {agent_res.model_used}]\n\n{agent_res.output}"
+                    ShowTextToScreen(f"{Assistantname} : {full_resp}")
+                    SetAssistantStatus("Answering...")
+                    TextToSpeech(agent_res.output)
+                    SetAssistantStatus("Available...")
+                    continue
+
+                elif agent_route == "trends":
                     SetAssistantStatus("Analyzing Live Trends...")
                     agent_res = orchestrator.trends_agent.analyze_trends(Query)
+                    RecordChatTurn(Query, agent_res.output)
                     logging.info(f"[{agent_res.agent_name} // {agent_res.model_used}]")
                     full_resp = f"[{agent_res.agent_name} // {agent_res.model_used}]\n\n{agent_res.output}"
                     ShowTextToScreen(f"{Assistantname} : {full_resp}")
@@ -235,6 +289,7 @@ class AssistantWorker(QThread):
                 elif agent_route == "coder":
                     SetAssistantStatus("Coding & Computing...")
                     agent_res = orchestrator.coder_agent.solve_or_code(Query)
+                    RecordChatTurn(Query, agent_res.output)
                     logging.info(f"[{agent_res.agent_name} // {agent_res.model_used}]")
                     full_resp = f"[{agent_res.agent_name} // {agent_res.model_used}]\n\n{agent_res.output}"
                     ShowTextToScreen(f"{Assistantname} : {full_resp}")
@@ -250,6 +305,7 @@ class AssistantWorker(QThread):
                 elif agent_route == "research":
                     SetAssistantStatus("Deep Researching...")
                     agent_res = orchestrator.research_agent.research(Query)
+                    RecordChatTurn(Query, agent_res.output)
                     logging.info(f"[{agent_res.agent_name} // {agent_res.model_used}]")
                     full_resp = f"[{agent_res.agent_name} // {agent_res.model_used}]\n\n{agent_res.output}"
                     ShowTextToScreen(f"{Assistantname} : {full_resp}")
@@ -316,6 +372,7 @@ class AssistantWorker(QThread):
                             clean_q = Query
                         SetAssistantStatus("Searching...")
                         answer = RealtimeSearchEngine(QueryModifier(clean_q))
+                        RecordChatTurn(Query, answer)
                         logging.info(f"{Assistantname}: {answer}")
                         ShowTextToScreen(f"{Assistantname} : {answer}")
                         SetAssistantStatus("Answering...")
@@ -347,6 +404,7 @@ class AssistantWorker(QThread):
                         TextToSpeech(ack)
                         GenerateImages(prompt)
                         done = "तस्विर तयार भयो, हजुर।" if is_nepali else "Here are the generated images, sir."
+                        RecordChatTurn(Query, done)
                         ShowTextToScreen(f"{Assistantname} : {done}")
                         TextToSpeech(done)
 
@@ -359,6 +417,7 @@ class AssistantWorker(QThread):
                             resp = f"आदेश सम्पन्न भयो हजुर! ({decision})" if is_nepali else f"Done, sir! Executed: {decision}"
                         except Exception as auto_err:
                             resp = f"त्रुटि: {auto_err}" if is_nepali else f"Task execution error: {auto_err}"
+                        RecordChatTurn(Query, resp)
                         ShowTextToScreen(f"{Assistantname} : {resp}")
                         SetAssistantStatus("Answering...")
                         TextToSpeech(resp)
@@ -367,6 +426,7 @@ class AssistantWorker(QThread):
                     elif "exit" in decision:
                         is_nepali = should_reply_in_nepali(Query)
                         farewell = "अलविदा हजुर, सिस्टम बन्द हुँदैछ।" if is_nepali else "Goodbye sir, shutting down systems."
+                        RecordChatTurn(Query, farewell)
                         ShowTextToScreen(f"{Assistantname} : {farewell}")
                         SetAssistantStatus("Shutting down...")
                         TextToSpeech(farewell)

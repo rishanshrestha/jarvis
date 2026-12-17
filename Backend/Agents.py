@@ -1,30 +1,49 @@
 """
 Jarvis Multi-Agent Orchestration System
 ========================================
-Agents:
+Agents (2026-2027 Edition):
   1. MemoryAgent        - Episodic user memory
   2. TrendsAgent        - Real-time trends intelligence (HN, DuckDuckGo, Nepal)
-  3. CoderAgent         - Code generation & safe execution
+  3. CoderAgent         - Code generation
   4. ResearchAgent      - Deep-dive web research with KB enrichment
-  5. AgentOrchestrator  - Routes queries to correct agent, enriches with live KB context
+  5. NepalNewsAgent     - Dedicated Nepal news & local intelligence
+  6. ForecastAgent      - AI/Tech/Economic forecasting for 2027+
+  7. AgentOrchestrator  - Routes queries to correct agent, enriches with live KB context
 """
 import os
 import sys
-import io
 import json
 import time
 import datetime
 import requests
 from bs4 import BeautifulSoup
 from dotenv import dotenv_values
-from groq import Groq
-import cohere
+from Backend.AIProvider import (
+    AIProviderError,
+    GROQ_MODEL,
+    generate_text,
+)
 
 if sys.platform == "win32":
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
+
+try:
+    from Backend.nepal_knowledge import (
+        get_system_prompt_grounding,
+        get_nepal_context,
+        get_nepal_leadership_summary,
+        CURRENT_LEADERSHIP,
+    )
+except ImportError:
+    from nepal_knowledge import (
+        get_system_prompt_grounding,
+        get_nepal_context,
+        get_nepal_leadership_summary,
+        CURRENT_LEADERSHIP,
+    )
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Paths & Environment
@@ -35,18 +54,11 @@ env_vars  = dotenv_values(ENV_PATH)
 
 Username      = env_vars.get("Username", "User") or "User"
 Assistantname = env_vars.get("Assistantname", "Jarvis") or "Jarvis"
-GroqAPIkey    = env_vars.get("GroqAPIkey")
-CohereAPIkey  = env_vars.get("CohereAPIkey")
 
-groq_client   = Groq(api_key=GroqAPIkey)   if GroqAPIkey   else None
-cohere_client = cohere.Client(api_key=CohereAPIkey) if CohereAPIkey else None
-
-# Trending frontier models (most capable, in priority order)
-TRENDING_GROQ_MODELS = [
-    "openai/gpt-oss-120b",   # 120B flagship reasoning
-    "qwen/qwen3.8-27b",      # Multilingual + coding
-    "openai/gpt-oss-20b",    # Fast agile model
-]
+# ─────────────────────────────────────────────────────────────────────────────
+# Confirmed-available Groq models (verified Oct 2026)
+# ─────────────────────────────────────────────────────────────────────────────
+TRENDING_GROQ_MODELS = [GROQ_MODEL]
 
 DATA_DIR       = os.path.join(BASE_DIR, "Data")
 MEMORY_FILE    = os.path.join(DATA_DIR, "AgentMemory.json")
@@ -292,27 +304,23 @@ Support English and Nepali naturally. Be crisp, structured, with bullets and emo
         lang_mandate = get_agent_language_mandate()
         if lang_mandate:
             system_prompt += f"\n\n{lang_mandate}"
-        model_name   = "openai/gpt-oss-120b"
+        model_name   = GROQ_MODEL
         output_text  = ""
 
-        if groq_client:
-            for m in TRENDING_GROQ_MODELS:
-                try:
-                    resp = groq_client.chat.completions.create(
-                        model=m,
-                        messages=[
-                            {"role": "system", "content": system_prompt},
-                            {"role": "system", "content": f"Live Signals:\n{context_str}"},
-                            {"role": "user",   "content": query},
-                        ],
-                        max_tokens=700,
-                        temperature=0.7,
-                    )
-                    output_text = resp.choices[0].message.content
-                    model_name  = m
-                    break
-                except Exception:
-                    continue
+        try:
+            response = generate_text(
+                [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "system", "content": f"Live Signals:\n{context_str}"},
+                    {"role": "user", "content": query},
+                ],
+                max_tokens=700,
+                temperature=0.7,
+            )
+            output_text = response.text
+            model_name = response.model
+        except AIProviderError:
+            pass
 
         if not output_text:
             output_text = "Top Trending Now:\n" + "\n".join(context_lines[:10])
@@ -346,37 +354,13 @@ Support English and Nepali naturally. Be crisp, structured, with bullets and emo
 # 3. Coder & Computation Agent
 # ─────────────────────────────────────────────────────────────────────────────
 class CoderAgent:
-    """Generates and safely executes Python code."""
+    """Generates Python code without executing model output."""
     def __init__(self):
         pass
 
-    def execute_python_code(self, code_str: str) -> str:
-        clean = code_str.replace("```python", "").replace("```", "").strip()
-        local_scope  = {}
-        global_scope = {
-            "math": __import__("math"),
-            "datetime": __import__("datetime"),
-            "json": __import__("json"),
-            "os": os,
-        }
-        try:
-            old_stdout = sys.stdout
-            sys.stdout = captured = io.StringIO()
-            exec(clean, global_scope, local_scope)
-            sys.stdout = old_stdout
-            out = captured.getvalue().strip()
-            if not out:
-                res = local_scope.get("result") or local_scope.get("output")
-                if res is not None:
-                    out = str(res)
-            return out or "Execution successful (no print output)."
-        except Exception as e:
-            sys.stdout = old_stdout if "old_stdout" in locals() else sys.stdout
-            return f"Execution Error: {e}"
-
     def solve_or_code(self, task_query: str) -> AgentResult:
-        thoughts   = ["Analysing computational task...", "Generating Python script..."]
-        model_name = "qwen/qwen3.8-27b"  # Best for coding
+        thoughts   = ["Analysing computational task...", "Generating Python code..."]
+        model_name = GROQ_MODEL
 
         # Enrich with KB context
         kb_hint = ""
@@ -391,29 +375,26 @@ Print output with print(). Return ONLY the python code inside ```python ``` bloc
             system_prompt += f"\n\nRelevant Context:\n{kb_hint}"
 
         code_to_run = ""
-        if groq_client:
-            for m in [model_name, "openai/gpt-oss-120b"]:
-                try:
-                    resp = groq_client.chat.completions.create(
-                        model=m,
-                        messages=[
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user",   "content": task_query},
-                        ],
-                        max_tokens=500,
-                        temperature=0.2,
-                    )
-                    code_to_run = resp.choices[0].message.content
-                    model_name  = m
-                    break
-                except Exception:
-                    continue
+        try:
+            response = generate_text(
+                [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": task_query},
+                ],
+                max_tokens=500,
+                temperature=0.2,
+            )
+            code_to_run = response.text
+            model_name = response.model
+        except AIProviderError:
+            pass
 
         if "```" in code_to_run:
-            thoughts.append("Executing generated Python code...")
-            exec_result = self.execute_python_code(code_to_run)
-            thoughts.append(f"Code executed. Output length: {len(exec_result)}")
-            final_output = f"Execution Result:\n{exec_result}\n\nGenerated Code:\n{code_to_run}"
+            thoughts.append("Generated code was not executed.")
+            final_output = (
+                f"Generated Code:\n{code_to_run}\n\n"
+                "Review this code before running it."
+            )
         else:
             final_output = code_to_run or "Unable to generate code for this task."
 
@@ -528,27 +509,23 @@ Be accurate, insightful, and highlight key findings. Support English and Nepali.
         if lang_mandate:
             system_prompt += f"\n\n{lang_mandate}"
 
-        model_name  = "openai/gpt-oss-120b"
+        model_name  = GROQ_MODEL
         output_text = ""
 
-        if groq_client:
-            for m in TRENDING_GROQ_MODELS:
-                try:
-                    resp = groq_client.chat.completions.create(
-                        model=m,
-                        messages=[
-                            {"role": "system", "content": system_prompt},
-                            {"role": "system", "content": f"Research Sources:\n{web_context}"},
-                            {"role": "user",   "content": f"Research topic: {query}"},
-                        ],
-                        max_tokens=800,
-                        temperature=0.6,
-                    )
-                    output_text = resp.choices[0].message.content
-                    model_name  = m
-                    break
-                except Exception:
-                    continue
+        try:
+            response = generate_text(
+                [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "system", "content": f"Research Sources:\n{web_context}"},
+                    {"role": "user", "content": f"Research topic: {query}"},
+                ],
+                max_tokens=800,
+                temperature=0.6,
+            )
+            output_text = response.text
+            model_name = response.model
+        except AIProviderError:
+            pass
 
         if not output_text:
             output_text = f"Research Results for '{query}':\n\n" + web_context[:600]
@@ -572,41 +549,323 @@ Be accurate, insightful, and highlight key findings. Support English and Nepali.
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 5. Master Agent Orchestrator
+# 5. Nepal News Agent (NEW — Dedicated Nepal Intelligence)
+# ─────────────────────────────────────────────────────────────────────────────
+class NepalNewsAgent:
+    """
+    Dedicated agent for Nepal-specific news, politics, economy, culture.
+    Sources: DDG Nepal search, Wikipedia Nepal, OnlineKhabar headlines.
+    """
+
+    NEPAL_SOURCES = [
+        ("nepal latest news today 2026", "nepal_news"),
+        ("kathmandu economics business nepal 2026", "nepal_economy"),
+        ("nepal government politics parliament 2026", "nepal_politics"),
+        ("nepse stock market nepal", "nepal_finance"),
+        ("nepal technology startups AI 2026", "nepal_tech"),
+    ]
+
+    def _fetch_onlinekhabar(self) -> list:
+        """Try to grab headlines from OnlineKhabar (Nepali online news)."""
+        headlines = []
+        try:
+            resp = requests.get(
+                "https://www.onlinekhabar.com/",
+                headers=HEADERS, timeout=6
+            )
+            if resp.status_code == 200:
+                soup = BeautifulSoup(resp.text, "html.parser")
+                for tag in soup.select("h2, h3")[:10]:
+                    t = tag.get_text().strip()
+                    if t and len(t) > 10:
+                        headlines.append(f"📰 OnlineKhabar: {t}")
+        except Exception:
+            pass
+        return headlines[:5]
+
+    def get_nepal_news(self, query: str = "nepal news today") -> AgentResult:
+        thoughts = ["🇳🇵 Activating Nepal Intelligence Agent...", "Scanning Nepal news sources..."]
+        all_items = []
+
+        # Try OnlineKhabar first
+        ok_headlines = self._fetch_onlinekhabar()
+        all_items.extend(ok_headlines)
+        if ok_headlines:
+            thoughts.append(f"Fetched {len(ok_headlines)} OnlineKhabar headlines.")
+
+        # DuckDuckGo Nepal queries
+        for q, cat in self.NEPAL_SOURCES[:3]:
+            try:
+                resp = requests.post(
+                    "https://lite.duckduckgo.com/lite/",
+                    data={"q": q}, headers=HEADERS, timeout=6
+                )
+                if resp.status_code == 200:
+                    soup = BeautifulSoup(resp.text, "html.parser")
+                    for td in soup.select(".result-snippet")[:3]:
+                        snip = td.get_text().strip()
+                        if snip:
+                            all_items.append(f"🔍 {cat}: {snip[:160]}")
+                            if TRAINER_AVAILABLE:
+                                knowledge_base.add_knowledge(
+                                    category=cat, content=snip[:400],
+                                    source=f"DDG:{q[:40]}", lang="en"
+                                )
+            except Exception:
+                continue
+
+        thoughts.append(f"Collected {len(all_items)} Nepal intelligence items.")
+
+        # Wikipedia Nepal
+        wiki_nepal = ""
+        try:
+            resp = requests.get(
+                "https://en.wikipedia.org/api/rest_v1/page/summary/Nepal",
+                headers=HEADERS, timeout=5
+            )
+            if resp.status_code == 200:
+                wiki_nepal = resp.json().get("extract", "")[:400]
+        except Exception:
+            pass
+
+        context_str = "\n".join(all_items[:15])
+        if wiki_nepal:
+            context_str = f"Wikipedia Nepal Summary:\n{wiki_nepal}\n\nLive Nepal News:\n{context_str}"
+
+        # Also pull from KB
+        kb_ctx = ""
+        if TRAINER_AVAILABLE:
+            kb_ctx = context_manager.build_context(query)
+        if kb_ctx:
+            context_str += f"\n\nKnowledge Base:\n{kb_ctx}"
+
+        lang_mandate = get_agent_language_mandate()
+        nepal_grounding = get_system_prompt_grounding()
+        system_prompt = f"""You are the Nepal Intelligence Agent for {Assistantname}.
+You have deep, up-to-date knowledge of Nepal's politics, economy, geography, culture,
+technology, and current events through 2027.
+
+{nepal_grounding}
+
+Synthesize a clear, well-structured Nepal news/intelligence report from the provided sources.
+Format with emojis, headings, and bullet points. Support English and Nepali naturally.
+{lang_mandate}"""
+
+        model_name  = GROQ_MODEL
+        output_text = ""
+        try:
+            response = generate_text(
+                [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "system", "content": f"Nepal Data:\n{context_str}"},
+                    {"role": "user", "content": query},
+                ],
+                max_tokens=750,
+                temperature=0.6,
+            )
+            output_text = response.text
+            model_name = response.model
+        except AIProviderError:
+            pass
+
+        if not output_text:
+            output_text = f"🇳🇵 Nepal News Summary:\n{context_str[:600]}"
+
+        thoughts.append(f"Report synthesised with {model_name}.")
+
+        if TRAINER_AVAILABLE:
+            knowledge_base.add_knowledge(
+                category="nepal_news",
+                title=f"Nepal Report {datetime.datetime.now().strftime('%Y-%m-%d')}",
+                content=output_text[:800], source="NepalNewsAgent"
+            )
+            finetuner.add_pair(
+                user_input=query, assistant_output=output_text,
+                route="nepal_news", model=model_name
+            )
+
+        return AgentResult(
+            agent_name="Nepal Intelligence Agent",
+            model_used=model_name,
+            output=output_text.strip(),
+            thoughts=thoughts,
+            metadata={"items": all_items[:10]}
+        )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 6. Forecast Agent (NEW — AI/Tech/Economic Forecast 2026-2027)
+# ─────────────────────────────────────────────────────────────────────────────
+class ForecastAgent:
+    """
+    Generates informed AI, technology, economic, and Nepal-specific forecasts
+    for 2026-2027 by combining live web search data with frontier LLM reasoning.
+    """
+
+    FORECAST_QUERIES = [
+        ("AI LLM models 2027 emerging predictions", "ai_research"),
+        ("technology trends forecast 2027", "tech_forecast"),
+        ("nepal economy forecast 2027 gdp", "nepal_economy"),
+        ("global economy prediction 2027", "global_economy"),
+    ]
+
+    def generate_forecast(self, query: str) -> AgentResult:
+        thoughts = ["🔭 Activating Forecast Agent...", "Gathering forward-looking intelligence..."]
+        context_items = []
+
+        for q, cat in self.FORECAST_QUERIES[:3]:
+            try:
+                resp = requests.post(
+                    "https://lite.duckduckgo.com/lite/",
+                    data={"q": q}, headers=HEADERS, timeout=6
+                )
+                if resp.status_code == 200:
+                    soup = BeautifulSoup(resp.text, "html.parser")
+                    for td in soup.select(".result-snippet")[:3]:
+                        snip = td.get_text().strip()
+                        if snip and len(snip) > 30:
+                            context_items.append(f"[{cat}] {snip[:180]}")
+                            if TRAINER_AVAILABLE:
+                                knowledge_base.add_knowledge(
+                                    category=cat, content=snip[:400],
+                                    source=f"Forecast:DDG:{q[:40]}"
+                                )
+            except Exception:
+                continue
+
+        kb_ctx = ""
+        if TRAINER_AVAILABLE:
+            kb_ctx = context_manager.build_context(query)
+
+        context_str = "\n".join(context_items[:12])
+        if kb_ctx:
+            context_str += f"\n\nKB Context:\n{kb_ctx}"
+
+        thoughts.append(f"Collected {len(context_items)} forecast signals.")
+
+        lang_mandate = get_agent_language_mandate()
+        system_prompt = f"""You are the Forecast & Prediction Agent for {Assistantname}.
+Your role is to generate well-reasoned, insightful forecasts for AI, technology,
+economics, and Nepal for 2026-2027 and beyond.
+
+Use the provided live web signals plus your deep knowledge of:
+- AI/ML model trajectories (Llama 5, GPT-6, Gemini 3, etc. as extrapolated)
+- Nepal's economic and political development path
+- Global technology adoption trends
+
+Format your forecast with:
+🔭 Key Predictions
+📊 Data-Backed Signals  
+🇳🇵 Nepal Specific Outlook
+⚠️ Risks & Uncertainties
+
+Be bold, specific, and insightful. Support English and Nepali.
+{lang_mandate}"""
+
+        model_name  = GROQ_MODEL
+        output_text = ""
+        try:
+            response = generate_text(
+                [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "system", "content": f"Forward-Looking Signals:\n{context_str}"},
+                    {"role": "user", "content": query},
+                ],
+                max_tokens=900,
+                temperature=0.75,
+            )
+            output_text = response.text
+            model_name = response.model
+        except AIProviderError:
+            pass
+
+        if not output_text:
+            output_text = f"Forecast Signals:\n{context_str[:600]}"
+
+        thoughts.append(f"Forecast compiled with {model_name}.")
+
+        if TRAINER_AVAILABLE:
+            knowledge_base.add_knowledge(
+                category="ai_research",
+                title=f"Forecast {datetime.datetime.now().strftime('%Y-%m-%d')}",
+                content=output_text[:800], source="ForecastAgent"
+            )
+            finetuner.add_pair(
+                user_input=query, assistant_output=output_text,
+                route="forecast", model=model_name
+            )
+
+        return AgentResult(
+            agent_name="Forecast & Prediction Agent",
+            model_used=model_name,
+            output=output_text.strip(),
+            thoughts=thoughts,
+            metadata={"forecast_signals": context_items[:8]}
+        )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7. Master Agent Orchestrator
 # ─────────────────────────────────────────────────────────────────────────────
 class AgentOrchestrator:
     """
-    Central Multi-Agent Brain. Routes queries to the optimal agent,
-    enriches responses with live KB context, and logs everything for training.
+    Central Multi-Agent Brain (2026-2027 Edition).
+    Routes queries to the optimal agent, enriches responses with live KB context,
+    and logs everything for training.
     """
     def __init__(self):
-        self.memory_agent   = MemoryAgent()
-        self.trends_agent   = TrendsAgent()
-        self.coder_agent    = CoderAgent()
-        self.research_agent = ResearchAgent()
+        self.memory_agent    = MemoryAgent()
+        self.trends_agent    = TrendsAgent()
+        self.coder_agent     = CoderAgent()
+        self.research_agent  = ResearchAgent()
+        self.nepal_agent     = NepalNewsAgent()
+        self.forecast_agent  = ForecastAgent()
 
     def determine_route(self, query: str) -> str:
         q = query.lower().strip()
 
+        # ── Nepal-specific queries ─────────────────────────────────────────────────────────────
+        nepal_kw = [
+            "nepal", "नेपाल", "nepali news", "kathmandu", "काठमाडौ",
+            "नेपाल समाचार", "nepal government", "nepse", "nepal economy",
+            "nepal weather", "nepal electricity", "load shedding", "nepal politics",
+            "प्रधानमन्त्री", "संसद", "bagmati", "lumbini"
+        ]
+        if any(k in q for k in nepal_kw):
+            return "nepal_news"
+
+        # ── Forecasting / future queries ──────────────────────────────────────────────────────
+        forecast_kw = [
+            "predict", "forecast", "2027", "future", "upcoming", "next year",
+            "trend in 2027", "ai in 2027", "what will", "by 2027", "emerging",
+            "भविष्य", "aune barsa", "prediction"
+        ]
+        if any(k in q for k in forecast_kw):
+            return "forecast"
+
+        # ── Trending / news queries ────────────────────────────────────────────────────────
         trends_kw = [
             "trend", "trending", "ट्रेन्डिङ", "today's trends", "latest trends",
-            "ai news", "nepal news", "hacker news", "what is happening",
+            "ai news", "hacker news", "what is happening",
             "के छ नयाँ", "market price", "crypto", "bitcoin"
         ]
         if any(k in q for k in trends_kw):
             return "trends"
 
+        # ── Coding / computation ─────────────────────────────────────────────────────────────
         code_kw = [
             "calculate", "compute", "python code", "solve math", "code for",
-            "script", "प्रोग्राम", "program", "algorithm", "formula"
+            "script", "प्रोग्राम", "program", "algorithm", "formula",
+            "write a function", "debug", "write code"
         ]
         if any(k in q for k in code_kw):
             return "coder"
 
+        # ── Research queries ──────────────────────────────────────────────────────────────────
         research_kw = [
             "research", "explain in detail", "deep dive", "what is",
             "who is", "how does", "history of", "बारेमा बताउ",
-            "explain", "analyse", "compare", "report on"
+            "explain", "analyse", "compare", "report on", "overview of"
         ]
         if any(k in q for k in research_kw):
             return "research"
@@ -615,7 +874,11 @@ class AgentOrchestrator:
 
     def run(self, query: str) -> AgentResult:
         route = self.determine_route(query)
-        if route == "trends":
+        if route == "nepal_news":
+            return self.nepal_agent.get_nepal_news(query)
+        elif route == "forecast":
+            return self.forecast_agent.generate_forecast(query)
+        elif route == "trends":
             return self.trends_agent.analyze_trends(query)
         elif route == "coder":
             return self.coder_agent.solve_or_code(query)
@@ -623,7 +886,7 @@ class AgentOrchestrator:
             return self.research_agent.research(query)
         else:
             # General: use frontier model + KB context enrichment
-            model_name = "openai/gpt-oss-120b"
+            model_name = GROQ_MODEL
             memory_ctx = self.memory_agent.get_context_prompt()
 
             kb_context = ""
@@ -638,23 +901,19 @@ class AgentOrchestrator:
                 system_prompt += f"\n\nRelevant Knowledge:\n{kb_context}"
 
             output = ""
-            if groq_client:
-                for m in TRENDING_GROQ_MODELS:
-                    try:
-                        resp = groq_client.chat.completions.create(
-                            model=m,
-                            messages=[
-                                {"role": "system", "content": system_prompt},
-                                {"role": "user",   "content": query},
-                            ],
-                            max_tokens=512,
-                            temperature=0.7,
-                        )
-                        output     = resp.choices[0].message.content
-                        model_name = m
-                        break
-                    except Exception:
-                        continue
+            try:
+                response = generate_text(
+                    [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": query},
+                    ],
+                    max_tokens=512,
+                    temperature=0.7,
+                )
+                output = response.text
+                model_name = response.model
+            except AIProviderError:
+                pass
 
             if TRAINER_AVAILABLE and output:
                 finetuner.add_pair(

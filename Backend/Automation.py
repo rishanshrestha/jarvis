@@ -7,7 +7,7 @@ import asyncio
 import keyboard
 from bs4 import BeautifulSoup
 from dotenv import dotenv_values
-from groq import Groq
+from Backend.AIProvider import AIProviderError, GROQ_MODEL, generate_text
 from AppOpener import close as appclose, open as appopen
 from pywhatkit.misc import search as pywhatkit_search, playonyt
 
@@ -25,11 +25,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_PATH = os.path.join(BASE_DIR, ".env")
 env_vars = dotenv_values(ENV_PATH)
 Username = env_vars.get("Username", "User")
-GroqAPIkey = env_vars.get("GroqAPIkey")
-
-# Initialize Groq Client
-client = Groq(api_key=GroqAPIkey) if GroqAPIkey else None
-GROQ_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+GROQ_MODELS = [GROQ_MODEL]
 
 useragent = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -55,38 +51,21 @@ def Content(Topic):
             pass
 
     def ContentWritterAPI(prompt):
-        if not client:
-            return "Groq client is not configured."
         messages = [
             {"role": "system", "content": f"Hello, I am {Username}, you are a professional content writer. Write clean and well-structured text for the requested topic."},
             {"role": "user", "content": prompt}
         ]
 
-        completion = None
-        for model_name in GROQ_MODELS:
-            try:
-                completion = client.chat.completions.create(
-                    model=model_name,
-                    messages=messages,
-                    max_tokens=2048,
-                    temperature=0.7,
-                    top_p=1,
-                    stream=True
-                )
-                break
-            except Exception:
-                continue
-
-        if not completion:
-            return "Unable to generate content right now."
-
-        Answer = ""
-        for chunk in completion:
-            delta = chunk.choices[0].delta
-            if delta and delta.content:
-                Answer += delta.content
-
-        return Answer.replace("</s>", "").replace("</s", "").strip()
+        try:
+            response = generate_text(
+                messages,
+                max_tokens=2048,
+                temperature=0.7,
+                top_p=1,
+            )
+            return response.text.replace("</s>", "").replace("</s", "").strip()
+        except AIProviderError as error:
+            return f"Content generation failed: {error}"
 
     cleaned_topic = Topic.replace("Content", "").replace("content", "").strip()
     ContentByAI = ContentWritterAPI(cleaned_topic)

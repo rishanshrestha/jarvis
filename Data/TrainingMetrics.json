@@ -1,17 +1,20 @@
 {
   "test_key": "test_value",
   "collector_status": "collecting",
-  "items_ingested": 48,
-  "last_run_time": "16:19:40",
+  "items_ingested": 42,
+  "last_run_time": "19:37:56",
   "current_source": "",
-  "updated_at": "16:19:40",
-  "knowledge_items": 122,
-  "conversations": 12,
+  "updated_at": "19:37:56",
+  "knowledge_items": 809,
+  "conversations": 282,
   "categories": {
-    "tech_news": 118,
-    "ai_research": 2,
-    "wikipedia": 2
+    "tech_news": 750,
+    "ai_research": 19,
+    "nepal_news": 17,
+    "wikipedia": 8,
+    "nepal_politics": 4,
+    "nepal_economy": 3
   },
-  "ft_pairs": 12,
-  "ft_size_kb": 21
+  "ft_pairs": 282,
+  "ft_size_kb": 379
 }

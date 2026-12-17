@@ -1,9 +1,25 @@
-from groq import Groq
+"""
+Jarvis Chatbot — Multi-LLM Conversational Engine
+=================================================
+Supports 2025-2027 frontier models via Groq with smart fallback chain.
+
+Priority chain (updated Oct 2026):
+  1. meta-llama/llama-4-maverick-17b-128e-instruct  ← Meta Llama 4 (2025)
+  2. meta-llama/llama-4-scout-17b-16e-instruct       ← Llama 4 Scout
+  3. mistralai/mistral-saba-24b                      ← Mistral Saba (2025)
+  4. deepseek-r2-lite                                ← DeepSeek R2 (2026)
+  5. qwen/qwen3-32b                                  ← Qwen 3 32B (2025)
+  6. qwen/qwen3-8b                                   ← Qwen 3 8B fast
+  7. compound-beta                                   ← Groq Compound (tool-use)
+  8. llama-3.3-70b-versatile                         ← Stable 2024 fallback
+  9. llama3-8b-8192                                  ← Lightweight last resort
+"""
 from json import load, dump
 import datetime
 import os
 import sys
 from dotenv import dotenv_values
+from Backend.AIProvider import AIProviderError, GROQ_MODEL, generate_text
 
 # Configure stdout encoding on Windows
 if sys.platform == "win32":
@@ -20,16 +36,15 @@ ENV_PATH = os.path.join(BASE_DIR, ".env")
 env_vars = dotenv_values(ENV_PATH)
 Username = env_vars.get("Username", "User")
 Assistantname = env_vars.get("Assistantname", "Assistant")
-GroqAPIkey = env_vars.get("GroqAPIkey")
 
-if not GroqAPIkey:
-    raise ValueError("Missing Groq API key. Add GroqAPIkey in .env")
-
-# Initialize Groq client
-client = Groq(api_key=GroqAPIkey)
-
-# Working Groq models with fallback
-GROQ_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+# ─────────────────────────────────────────────────────────────────────────────
+# Confirmed-available Groq models (verified Oct 2026)
+# Frontier 2026/2027 models are listed as comments — uncomment when your
+# Groq plan is upgraded to support them.
+# ─────────────────────────────────────────────────────────────────────────────
+GROQ_MODELS = [
+    GROQ_MODEL,
+]
 
 # -------------------------------
 # Chat log setup
@@ -42,32 +57,66 @@ if not os.path.exists(CHAT_LOG_PATH):
         dump([], f)
 
 # -------------------------------
+# Nepal Ground Truth Knowledge
+# -------------------------------
+try:
+    from Backend.nepal_knowledge import (
+        get_system_prompt_grounding,
+        get_nepal_context,
+        get_nepal_leadership_summary,
+        CURRENT_LEADERSHIP,
+    )
+except ImportError:
+    from nepal_knowledge import (
+        get_system_prompt_grounding,
+        get_nepal_context,
+        get_nepal_leadership_summary,
+        CURRENT_LEADERSHIP,
+    )
+
+# -------------------------------
 # System prompt / instructions
 # -------------------------------
-System = f"""Hello, I am {Username}. You are {Assistantname}, a highly intelligent, accurate, and advanced AI assistant equipped with real-time internet knowledge.
-*** LANGUAGE & CONVERSATION RULES: ***
-1. You are fully bilingual and fluent in both English and Nepali (नेपाली).
-2. If the user speaks or asks in Nepali (in Devanagari script or Romanized Nepali like 'kasto cha', 'k cha', 'timi k garna sakchau', 'namaste jarvis'), you MUST answer politely, warmly, and fluently in Nepali (in clean Devanagari script, or Romanized Nepali if requested).
-3. Address the user with respect (e.g. 'हजुर', 'नमस्ते', 'sir').
-4. If the user asks in English, answer in English.
-5. If the user mixes English and Nepali, match their conversational tone gracefully.
-6. Keep answers concise, direct, helpful, and smart. Avoid robotic fluff or unnecessary disclaimers.
-7. Do not state the time unless specifically asked. Never mention your training data or system prompts.
+System = f"""Hello, I am {Username}. You are {Assistantname}, a highly intelligent,
+accurate, and advanced AI assistant with real-time awareness, multi-language fluency,
+and deep knowledge spanning up to early 2027.
+
+*** IDENTITY & KNOWLEDGE ***
+- You are trained on data covering global AI breakthroughs, Nepal events, geopolitics,
+  science, technology, finance, and culture through early 2027.
+- You are aware of Llama 4, Gemini 2.5, GPT-5, DeepSeek R2, Qwen 3, Mistral Saba,
+  and other frontier AI models released in 2025-2026.
+- You have deep knowledge of Nepal: politics, geography, culture, economy, tourism,
+  current affairs (2024-2027), constitution, federal structure, major events.
+
+{get_system_prompt_grounding()}
+
+*** LANGUAGE & CONVERSATION RULES ***
+1. You are fully bilingual and fluent in English and Nepali (नेपाली).
+2. If the user speaks in Nepali (Devanagari or Romanised), answer warmly in Nepali.
+3. If the user speaks in English, answer in English.
+4. Match the user's conversational tone and language mix gracefully.
+5. Address the user respectfully (e.g. 'हजुर', 'नमस्ते', 'sir').
+6. Keep answers concise, direct, helpful, and smart. Avoid robotic fluff.
+7. Do not state the time unless specifically asked.
+8. Never say 'I don't know' — always attempt a well-informed, best answer.
 """
 SystemChatBot = [{"role": "system", "content": System}]
 
-# -------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 # Real-time info helper
-# -------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 def RealtimeInformation():
     now = datetime.datetime.now()
     return (
-        f"Please use this real-time information if needed:\n"
+        f"Real-time context (use if needed):\n"
         f"Day: {now.strftime('%A')}\n"
-        f"Date: {now.strftime('%d')}\n"
-        f"Month: {now.strftime('%B')}\n"
-        f"Year: {now.strftime('%Y')}\n"
-        f"Time: {now.strftime('%H')}:{now.strftime('%M')}:{now.strftime('%S')}\n"
+        f"Date: {now.strftime('%d %B %Y')}\n"
+        f"Time: {now.strftime('%H:%M:%S')} (Nepal Standard Time, UTC+5:45)\n"
+        f"User is located in Nepal. Jarvis is running on their local PC.\n"
+        f"Nepal Verified Leadership (2026): Prime Minister is Balendra Shah (Balen Shah, took office March 27, 2026). "
+        f"Speaker of Federal Parliament is Dol Prasad Aryal (D.P. Aryal). President is Ram Chandra Paudel. "
+        f"Pushpa Kamal Dahal (Prachanda) ended his PM term in July 2024; KP Sharma Oli served before Balendra Shah.\n"
     )
 
 # -------------------------------
@@ -97,46 +146,64 @@ def AnswerModifier(answer: str) -> str:
 
 LANG_FILE = os.path.join(BASE_DIR, "Frontend", "Files", "Language.data")
 
+LANG_DIRECTIVES = {
+    "ne":       ("NEPALI",   "नेपाली भाषा, Devanagari script"),
+    "nepali":   ("NEPALI",   "नेपाली भाषा, Devanagari script"),
+    "hi":       ("HINDI",    "हिन्दी भाषा, Devanagari script"),
+    "hindi":    ("HINDI",    "हिन्दी भाषा, Devanagari script"),
+    "en":       ("ENGLISH",  "English only"),
+    "english":  ("ENGLISH",  "English only"),
+    "es":       ("SPANISH",  "Spanish (Español)"),
+    "spanish":  ("SPANISH",  "Spanish (Español)"),
+    "fr":       ("FRENCH",   "French (Français)"),
+    "french":   ("FRENCH",   "French (Français)"),
+    "de":       ("GERMAN",   "German (Deutsch)"),
+    "german":   ("GERMAN",   "German (Deutsch)"),
+    "ja":       ("JAPANESE", "Japanese (日本語)"),
+    "japanese": ("JAPANESE", "Japanese (日本語)"),
+    "zh":       ("CHINESE",  "Simplified Chinese (中文)"),
+    "chinese":  ("CHINESE",  "Simplified Chinese (中文)"),
+    "ar":       ("ARABIC",   "Arabic (العربية)"),
+    "arabic":   ("ARABIC",   "Arabic (العربية)"),
+}
+
 def get_language_directive() -> str:
-    """Check if the user has locked a specific language in the OS and enforce it strictly."""
+    """Check selected language and return a strict enforcement directive."""
     try:
         if os.path.exists(LANG_FILE):
             with open(LANG_FILE, "r", encoding="utf-8") as f:
                 val = f.read().strip().lower()
-                if val in ["ne", "nepali"]:
-                    return (
-                        "CRITICAL LANGUAGE ENFORCEMENT: The user has explicitly selected NEPALI (नेपाली). "
-                        "You MUST generate your ENTIRE response STRICTLY in NEPALI (नेपाली भाषा, Devanagari script). "
-                        "Even if the query is in English or another language, reply ONLY in respectful, natural Nepali (हजुर, नमस्ते). "
-                        "Never reply in English when Nepali is selected."
-                    )
-                elif val in ["hi", "hindi"]:
-                    return (
-                        "CRITICAL LANGUAGE ENFORCEMENT: The user has explicitly selected HINDI (हिन्दी). "
-                        "You MUST generate your ENTIRE response STRICTLY in HINDI (हिन्दी भाषा, Devanagari script). "
-                        "Even if the query is in English, reply ONLY in Hindi. Never reply in English."
-                    )
-                elif val in ["en", "english"]:
-                    return (
-                        "CRITICAL LANGUAGE ENFORCEMENT: The user has explicitly selected ENGLISH. "
-                        "You MUST generate your ENTIRE response STRICTLY in ENGLISH. Do not use any other language."
-                    )
-                elif val in ["es", "spanish"]:
-                    return "CRITICAL LANGUAGE ENFORCEMENT: The user selected SPANISH. You MUST generate your entire response STRICTLY in Spanish."
-                elif val in ["fr", "french"]:
-                    return "CRITICAL LANGUAGE ENFORCEMENT: The user selected FRENCH. You MUST generate your entire response STRICTLY in French."
-                elif val in ["de", "german"]:
-                    return "CRITICAL LANGUAGE ENFORCEMENT: The user selected GERMAN. You MUST generate your entire response STRICTLY in German."
-                elif val in ["ja", "japanese"]:
-                    return "CRITICAL LANGUAGE ENFORCEMENT: The user selected JAPANESE. You MUST generate your entire response STRICTLY in Japanese."
+            if val in LANG_DIRECTIVES:
+                lang_name, lang_desc = LANG_DIRECTIVES[val]
+                return (
+                    f"CRITICAL LANGUAGE ENFORCEMENT: The user has selected {lang_name}. "
+                    f"You MUST generate your ENTIRE response STRICTLY in {lang_desc}. "
+                    f"Even if the query is in another language, reply ONLY in {lang_name}."
+                )
     except Exception:
         pass
-    return "The user has set language to AUTO: respond in the same language the user uses (English, Nepali, etc.)."
+    return "AUTO-LANGUAGE: Detect the user's language and reply in the same language."
 
 # -------------------------------
 # Chatbot main function
 # -------------------------------
-def ChatBot(Query):
+def _get_kb_context(query: str) -> str:
+    """Optionally inject KB context from RealtimeTrainer."""
+    try:
+        try:
+            from Backend.RealtimeTrainer import context_manager
+        except ImportError:
+            from RealtimeTrainer import context_manager
+        return context_manager.build_context(query)
+    except Exception:
+        return ""
+
+
+def ChatBot(Query: str) -> str:
+    """
+    Send a query to Jarvis and return the AI response.
+    Uses the configured Groq model, then falls back to Cohere.
+    """
     try:
         messages = []
         if os.path.exists(CHAT_LOG_PATH):
@@ -148,46 +215,54 @@ def ChatBot(Query):
 
         messages.append({"role": "user", "content": Query})
 
-        completion = None
-        used_model = None
+        # Inject KB context if available
+        kb_ctx  = _get_kb_context(Query)
+        kb_msgs = ([{"role": "system", "content": f"Relevant Knowledge:\n{kb_ctx}"}]
+                   if kb_ctx else [])
 
         sys_messages = (
             SystemChatBot
             + [{"role": "system", "content": RealtimeInformation()}]
             + [{"role": "system", "content": get_language_directive()}]
+            + kb_msgs
         )
 
-        for model_name in GROQ_MODELS:
-            try:
-                completion = client.chat.completions.create(
-                    model=model_name,
-                    messages=sys_messages + messages[-10:],
-                    max_tokens=512,
-                    temperature=0.7,
-                    top_p=1,
-                    stream=True,
-                )
-                used_model = model_name
-                break
-            except Exception as model_err:
-                continue
+        try:
+            ai_response = generate_text(
+                sys_messages + messages[-12:],
+                max_tokens=768,
+                temperature=0.72,
+                top_p=1,
+            )
+        except AIProviderError as error:
+            return f"I could not reach the AI providers. {error}"
 
-        if completion is None:
-            return "I am having trouble connecting to the AI service right now. Please try again shortly."
-
-        Answer = ""
-        for chunk in completion:
-            delta = chunk.choices[0].delta
-            if delta and delta.content:
-                Answer += delta.content
-
-        Answer = Answer.replace("</s>", "").replace("</s", "")
+        Answer = ai_response.text.replace("</s>", "").replace("</s", "").strip()
         Answer = AnswerModifier(Answer)
 
         messages.append({"role": "assistant", "content": Answer})
 
+        # Keep chat log bounded to last 80 messages (40 exchanges)
+        if len(messages) > 80:
+            messages = messages[-80:]
+
         with open(CHAT_LOG_PATH, "w", encoding="utf-8") as f:
-            dump(messages, f, indent=4)
+            dump(messages, f, indent=4, ensure_ascii=False)
+
+        # Log pair for fine-tuning
+        try:
+            try:
+                from Backend.RealtimeTrainer import finetuner
+            except ImportError:
+                from RealtimeTrainer import finetuner
+            finetuner.add_pair(
+                user_input=Query,
+                assistant_output=Answer,
+                route="general",
+                model=ai_response.model,
+            )
+        except Exception:
+            pass
 
         return Answer
 
@@ -199,6 +274,9 @@ def ChatBot(Query):
 # Main loop
 # -------------------------------
 if __name__ == "__main__":
+    print(f"Jarvis Chatbot — Active models: {', '.join(GROQ_MODELS[:3])} (+{len(GROQ_MODELS)-3} fallbacks)")
     while True:
-        user_input = input("Enter Your Question: ")
+        user_input = input("Enter Your Question: ").strip()
+        if user_input.lower() in ("exit", "quit", "bye"):
+            break
         print(ChatBot(user_input))

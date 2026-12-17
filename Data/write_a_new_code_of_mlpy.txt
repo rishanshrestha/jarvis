@@ -1,0 +1,226 @@
+Below is a clean, well‑structured **`ml.py`** script that you can drop into a project folder and run directly.  
+It demonstrates a typical end‑to‑end machine‑learning workflow using **scikit‑learn**:
+
+* data loading (built‑in Iris dataset, but you can swap in your own CSV)  
+* train/validation split  
+* preprocessing with a pipeline (standard scaling + model)  
+* model training (default: `RandomForestClassifier`)  
+* evaluation (accuracy, classification report, confusion matrix)  
+* optional model persistence (pickle)  
+* a simple CLI for easy experimentation  
+
+```python
+#!/usr/bin/env python3
+"""
+ml.py – A minimal, reusable machine‑learning pipeline.
+
+Features
+--------
+* Loads the Iris dataset (or a custom CSV) and splits it into train/validation.
+* Uses a scikit‑learn Pipeline for preprocessing + model fitting.
+* Supports several classifiers via a command‑line flag.
+* Prints a concise evaluation report.
+* Saves the trained model to disk (optional).
+
+Usage
+-----
+    python ml.py               # default: RandomForest on Iris
+    python ml.py --model svm   # use an SVM classifier
+    python ml.py --output model.pkl
+"""
+
+from __future__ import annotations
+
+import argparse
+import pathlib
+import pickle
+import sys
+from typing import Tuple
+
+import numpy as np
+import pandas as pd
+from sklearn import datasets
+from sklearn.base import BaseEstimator
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import (accuracy_score, classification_report,
+                             confusion_matrix)
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+
+
+# --------------------------------------------------------------------------- #
+# Helper functions
+# --------------------------------------------------------------------------- #
+def load_iris() -> Tuple[np.ndarray, np.ndarray]:
+    """Load the classic Iris dataset."""
+    iris = datasets.load_iris()
+    X, y = iris.data, iris.target
+    return X, y
+
+
+def load_csv(path: pathlib.Path) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    Load a CSV where the last column is the target label.
+
+    Parameters
+    ----------
+    path: pathlib.Path
+        Path to the CSV file.
+
+    Returns
+    -------
+    X, y : np.ndarray
+        Feature matrix and target vector.
+    """
+    df = pd.read_csv(path)
+    if df.shape[1] < 2:
+        raise ValueError("CSV must contain at least one feature column and one label column.")
+    X = df.iloc[:, :-1].values
+    y = df.iloc[:, -1].values
+    return X, y
+
+
+def get_classifier(name: str) -> BaseEstimator:
+    """Factory that returns a scikit‑learn estimator based on a string."""
+    name = name.lower()
+    if name == "rf" or name == "randomforest":
+        return RandomForestClassifier(random_state=42, n_estimators=200)
+    if name == "svm" or name == "svc":
+        return SVC(kernel="rbf", probability=True, random_state=42)
+    raise ValueError(f"Unsupported model '{name}'. Choose from ['rf', 'svm'].")
+
+
+def build_pipeline(classifier: BaseEstimator) -> Pipeline:
+    """Create a preprocessing + model pipeline."""
+    steps = [
+        ("scaler", StandardScaler()),
+        ("clf", classifier),
+    ]
+    return Pipeline(steps)
+
+
+def evaluate(y_true: np.ndarray, y_pred: np.ndarray) -> None:
+    """Print a short evaluation report."""
+    print("\n=== Evaluation ===")
+    print(f"Accuracy          : {accuracy_score(y_true, y_pred):.4f}")
+    print("\nClassification report:")
+    print(classification_report(y_true, y_pred))
+    print("Confusion matrix:")
+    print(confusion_matrix(y_true, y_pred))
+
+
+def save_model(pipeline: Pipeline, path: pathlib.Path) -> None:
+    """Persist the trained pipeline using pickle."""
+    with open(path, "wb") as f:
+        pickle.dump(pipeline, f)
+    print(f"\nModel saved to: {path}")
+
+
+# --------------------------------------------------------------------------- #
+# Main entry point
+# --------------------------------------------------------------------------- #
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Train a simple classifier on the Iris dataset (or a custom CSV)."
+    )
+    parser.add_argument(
+        "--data",
+        type=pathlib.Path,
+        default=None,
+        help="Path to a CSV file. If omitted, the built‑in Iris dataset is used.",
+    )
+    parser.add_argument(
+        "--model",
+        type=str,
+        default="rf",
+        help="Model to train: 'rf' (RandomForest) or 'svm' (Support Vector Machine).",
+    )
+    parser.add_argument(
+        "--test-size",
+        type=float,
+        default=0.2,
+        help="Proportion of the dataset to use as validation (default: 0.2).",
+    )
+    parser.add_argument(
+        "--random-state",
+        type=int,
+        default=42,
+        help="Random seed for reproducibility.",
+    )
+    parser.add_argument(
+        "--output",
+        type=pathlib.Path,
+        default=None,
+        help="If provided, the trained pipeline is saved to this file (pickle).",
+    )
+    args = parser.parse_args()
+
+    # ------------------------------------------------------------------- #
+    # 1️⃣ Load data
+    # ------------------------------------------------------------------- #
+    if args.data is None:
+        X, y = load_iris()
+        print("Loaded Iris dataset.")
+    else:
+        if not args.data.is_file():
+            sys.exit(f"❌ Data file not found: {args.data}")
+        X, y = load_csv(args.data)
+        print(f"Loaded CSV data from {args.data}")
+
+    # ------------------------------------------------------------------- #
+    # 2️⃣ Train/validation split
+    # ------------------------------------------------------------------- #
+    X_train, X_val, y_train, y_val = train_test_split(
+        X,
+        y,
+        test_size=args.test_size,
+        random_state=args.random_state,
+        stratify=y,
+    )
+    print(
+        f"Data split → train: {X_train.shape[0]} samples, "
+        f"validation: {X_val.shape[0]} samples"
+    )
+
+    # ------------------------------------------------------------------- #
+    # 3️⃣ Build & train pipeline
+    # ------------------------------------------------------------------- #
+    clf = get_classifier(args.model)
+    pipeline = build_pipeline(clf)
+
+    print(f"Training {args.model.upper()} model...")
+    pipeline.fit(X_train, y_train)
+
+    # ------------------------------------------------------------------- #
+    # 4️⃣ Evaluation
+    # ------------------------------------------------------------------- #
+    y_pred = pipeline.predict(X_val)
+    evaluate(y_val, y_pred)
+
+    # ------------------------------------------------------------------- #
+    # 5️⃣ Persist model (optional)
+    # ------------------------------------------------------------------- #
+    if args.output:
+        save_model(pipeline, args.output)
+
+
+if __name__ == "__main__":
+    main()
+```
+
+### How to use it
+
+```bash
+# 1️⃣ Default run – RandomForest on Iris, no model file saved
+python ml.py
+
+# 2️⃣ Train an SVM and keep the model for later inference
+python ml.py --model svm --output svm_iris.pkl
+
+# 3️⃣ Use your own CSV (features + label as last column)
+python ml.py --data path/to/my_data.csv --model rf --test-size 0.25
+```
+
+Feel free to replace the data‑loading section with your own logic, add more preprocessing steps, or swap in a different estimator. The script is deliberately modular so you can extend it without breaking the overall flow. Happy modeling!

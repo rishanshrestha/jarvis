@@ -321,15 +321,99 @@ class RealtimeDataCollector:
             pass
         return 0
 
+    def _fetch_nepal_rss(self) -> int:
+        """Fetch Nepal news from Setopati and Ratopati RSS feeds."""
+        count = 0
+        rss_feeds = [
+            ("https://www.setopati.com/rss.xml",  "setopati"),
+            ("https://ratopati.com/rss",           "ratopati"),
+            ("https://ekantipur.com/rss",           "ekantipur"),
+        ]
+        for url, src in rss_feeds:
+            try:
+                resp = requests.get(url, headers=HEADERS, timeout=6)
+                if resp.status_code == 200:
+                    soup = BeautifulSoup(resp.content, "xml")
+                    for item in soup.find_all("item")[:8]:
+                        title   = (item.find("title")       or {}).get_text("").strip()
+                        desc    = (item.find("description") or {}).get_text("").strip()
+                        content = f"{title}. {desc[:300]}" if desc else title
+                        if title and len(title) > 8:
+                            self.kb.add_knowledge(
+                                category="nepal_news",
+                                title=title[:120],
+                                content=content[:500],
+                                source=src,
+                                lang="ne",
+                                importance=1.6
+                            )
+                            count += 1
+            except Exception:
+                continue
+        return count
+
+    def _fetch_ai_research_2026(self) -> int:
+        """Fetch latest AI/LLM research and model news for 2026-2027."""
+        count = 0
+        ai_topics = [
+            "llama 4 meta AI 2025 2026",
+            "gemini 2.5 google AI 2025 2026",
+            "gpt-5 openai 2025 2026",
+            "deepseek r2 2026 AI model",
+            "mistral AI 2025 2026 models",
+            "qwen3 alibaba 2025 AI",
+            "AI agents autonomous 2026",
+            "nepal AI technology 2026",
+        ]
+        for topic in ai_topics[:5]:
+            try:
+                resp = requests.post(
+                    "https://lite.duckduckgo.com/lite/",
+                    data={"q": topic},
+                    headers=HEADERS, timeout=6
+                )
+                if resp.status_code == 200:
+                    soup = BeautifulSoup(resp.text, "html.parser")
+                    snippets = [
+                        td.get_text(separator=" ").strip()
+                        for td in soup.select(".result-snippet") if td.get_text().strip()
+                    ]
+                    titles = [
+                        a.get_text().strip()
+                        for a in soup.select(".result-link") if a.get_text().strip()
+                    ]
+                    for i, snip in enumerate(snippets[:3]):
+                        title = titles[i] if i < len(titles) else topic
+                        if len(snip) > 30:
+                            self.kb.add_knowledge(
+                                category="ai_research",
+                                title=title[:120],
+                                content=snip[:500],
+                                source=f"AI2026:{topic[:30]}",
+                                importance=1.8
+                            )
+                            count += 1
+            except Exception:
+                continue
+        return count
+
     def run_collection_cycle(self) -> int:
         total = 0
         sources = [
-            ("HackerNews",    lambda: self._fetch_hackernews()),
-            ("AI Research",   lambda: self._fetch_duckduckgo("latest AI LLM model 2025", "ai_research")),
-            ("Nepal News",    lambda: self._fetch_duckduckgo("nepal news today 2025", "nepal_news", lang="ne")),
-            ("Crypto/Markets",lambda: self._fetch_crypto()),
-            ("Wikipedia AI",  lambda: self._fetch_wikipedia("Artificial intelligence")),
-            ("Wikipedia Nepal",lambda: self._fetch_wikipedia("Nepal")),
+            ("HackerNews",         lambda: self._fetch_hackernews()),
+            ("AI Research 2026",   lambda: self._fetch_ai_research_2026()),
+            ("Nepal RSS Feeds",    lambda: self._fetch_nepal_rss()),
+            ("Nepal News DDG",     lambda: self._fetch_duckduckgo(
+                "nepal news today 2026", "nepal_news", lang="ne")),
+            ("Global Tech DDG",    lambda: self._fetch_duckduckgo(
+                "AI technology news 2026 2027", "tech_news")),
+            ("Nepal Economy",      lambda: self._fetch_duckduckgo(
+                "nepal economy business 2026", "nepal_economy", lang="ne")),
+            ("Crypto/Markets",     lambda: self._fetch_crypto()),
+            ("Wikipedia AI",       lambda: self._fetch_wikipedia("Artificial intelligence")),
+            ("Wikipedia Llama4",   lambda: self._fetch_wikipedia("Llama (language model)")),
+            ("Wikipedia Nepal",    lambda: self._fetch_wikipedia("Nepal")),
+            ("Wikipedia Kathmandu",lambda: self._fetch_wikipedia("Kathmandu")),
         ]
         for name, fn in sources:
             if self._stop_event.is_set():
